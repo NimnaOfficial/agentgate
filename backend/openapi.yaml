@@ -1,0 +1,533 @@
+openapi: 3.0.3
+info:
+  title: AgentGate Governed AI Tool & Identity Gateway API
+  version: 1.0.0
+  description: >
+    Zero-trust, policy-gated execution API for AI agent tool calls. Designed for
+    Choreo Cloud API Manager and Choreo IAM / Asgardeo OIDC JWT enforcement,
+    deterministic risk-tiered RBAC + OAuth2 scope evaluation, per-subject
+    sliding-window quota protection, and identity-scoped audit telemetry.
+  contact:
+    name: AgentGate Maintainers
+    url: https://github.com/NimnaOfficial/agentgate
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: http://localhost:8080
+    description: Local development gateway
+tags:
+  - name: System
+    description: Health checks and live policy registry metadata
+  - name: Agent Governance
+    description: Identity-verified, risk-tiered AI tool execution
+  - name: Audit & Observability
+    description: Identity-scoped policy decision telemetry
+paths:
+  /api/v1/health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      security: []
+      summary: Gateway health and active security posture
+      description: Returns service liveness, active authMode (oidc or demo), OIDC JWKS configuration status, and rate-limit parameters.
+      responses:
+        "200":
+          description: Service is reachable and healthy
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                service: agentgate
+                version: 1.0.0
+                status: ok
+                authMode: oidc
+                oidcConfigured: true
+                rateLimit:
+                  max: 10
+                  windowMs: 60000
+                timestamp: "2026-12-17T13:30:00.000Z"
+                requestId: "8d3e4b2c-98a4-4f25-83d9-17c5f10d4b71"
+  /api/v1/policies:
+    get:
+      tags: [System]
+      operationId: listPolicies
+      security: []
+      summary: Retrieve live tool registry and RBAC/scope policy matrix
+      description: Public read-only catalog of governed AI tools, risk tiers, allowed roles, required OAuth2 scopes, and known downstream target services.
+      responses:
+        "200":
+          description: Active policy matrix
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyListResponse"
+  /api/v1/agent/execute:
+    post:
+      tags: [Agent Governance]
+      operationId: executeAgentTool
+      summary: Execute a policy-gated AI agent tool call
+      description: >
+        Verifies caller identity (OIDC Bearer JWT in production; optional X-Demo-Role in local demo mode),
+        enforces per-subject sliding-window rate limits, evaluates deterministic RBAC and OAuth2 scope policies,
+        executes the downstream tool only when authorized, and records an immutable audit event.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExecuteRequest"
+            examples:
+              lowRiskHealth:
+                summary: Low-risk health inspection
+                value:
+                  prompt: Check edge-proxy service health
+                  requestedTool: get_service_health
+                  targetService: edge-proxy
+              mediumRiskLogs:
+                summary: Medium-risk incident logs
+                value:
+                  prompt: Fetch billing-api incident logs
+                  targetService: billing-api
+              highRiskRevoke:
+                summary: High-risk credential revocation
+                value:
+                  prompt: Revoke auth-gateway API key
+                  requestedTool: revoke_api_key
+                  targetService: auth-gateway
+      responses:
+        "200":
+          description: Tool call authorized and executed
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/XRateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/XRateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/XRateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecuteSuccessResponse"
+        "400":
+          description: Invalid request payload, missing/oversized prompt, unknown tool, or malformed JSON
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing, empty, expired, or cryptographically invalid Bearer JWT
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Blocked by deterministic RBAC and OAuth2 scope policy engine
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/XRateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/XRateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/XRateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyDeniedResponse"
+        "429":
+          description: Per-subject sliding-window rate limit exceeded
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/XRateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/XRateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/XRateLimitReset"
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RateLimitedResponse"
+        "500":
+          description: Gateway fail-closed error (e.g. AUTH_MODE=oidc without valid OIDC_JWKS_URI)
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/audit:
+    get:
+      tags: [Audit & Observability]
+      operationId: getAuditLogs
+      summary: Retrieve identity-scoped policy decision audit logs
+      description: >
+        Returns recent policy evaluation events. Callers with the `admin` role receive
+        organization-wide visibility (`scope: "organization"`). Non-admin callers only
+        receive events matching their own verified subject (`scope: "self"`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Optional HTTP status code filter (e.g., 200, 401, 403, 429)
+          schema:
+            type: integer
+            minimum: 100
+            maximum: 599
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of audit entries to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Scoped audit log events
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditResponse"
+        "400":
+          description: Invalid query parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthenticated or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Gateway fail-closed error (OIDC not configured)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: OIDC JWT issued by Choreo IAM / Asgardeo verified cryptographically via JWKS.
+  headers:
+    XRequestId:
+      description: Unique request correlation identifier for distributed tracing.
+      schema:
+        type: string
+    XRateLimitLimit:
+      description: Maximum allowed requests per subject within the active sliding window.
+      schema:
+        type: integer
+    XRateLimitRemaining:
+      description: Remaining request quota for the caller subject in the current sliding window.
+      schema:
+        type: integer
+    XRateLimitReset:
+      description: Unix epoch timestamp (seconds) when the oldest request leaves the sliding window.
+      schema:
+        type: integer
+    RetryAfter:
+      description: Number of seconds the caller should wait before retrying.
+      schema:
+        type: integer
+  schemas:
+    Role:
+      type: string
+      enum: [viewer, operator, admin]
+    ToolName:
+      type: string
+      enum: [get_service_health, query_incident_logs, revoke_api_key]
+    RiskLevel:
+      type: string
+      enum: [low, medium, high]
+    Identity:
+      type: object
+      required: [sub, roles, scopes, authSource]
+      properties:
+        sub:
+          type: string
+          example: demo-admin
+        email:
+          type: string
+          format: email
+          example: admin@hyperii.local
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Role"
+        scopes:
+          type: array
+          items:
+            type: string
+          example: [agent:read, logs:read, admin:revoke]
+        authSource:
+          type: string
+          enum: [oidc-jwt, demo-header]
+    HealthResponse:
+      type: object
+      required: [service, version, status, authMode, oidcConfigured, rateLimit, timestamp]
+      properties:
+        service:
+          type: string
+          example: agentgate
+        version:
+          type: string
+          example: 1.0.0
+        status:
+          type: string
+          example: ok
+        authMode:
+          type: string
+          enum: [oidc, demo]
+        oidcConfigured:
+          type: boolean
+        rateLimit:
+          type: object
+          required: [max, windowMs]
+          properties:
+            max:
+              type: integer
+            windowMs:
+              type: integer
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+    ToolPolicy:
+      type: object
+      required: [name, displayName, description, riskLevel, allowedRoles, requiredScope, samplePrompt]
+      properties:
+        name:
+          $ref: "#/components/schemas/ToolName"
+        displayName:
+          type: string
+        description:
+          type: string
+        riskLevel:
+          $ref: "#/components/schemas/RiskLevel"
+        allowedRoles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Role"
+        requiredScope:
+          type: string
+        samplePrompt:
+          type: string
+    PolicyListResponse:
+      type: object
+      required: [version, authMode, knownServices, policies]
+      properties:
+        version:
+          type: string
+        authMode:
+          type: string
+          enum: [oidc, demo]
+        knownServices:
+          type: array
+          items:
+            type: string
+        policies:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToolPolicy"
+        requestId:
+          type: string
+    ExecuteRequest:
+      type: object
+      required: [prompt]
+      properties:
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          example: Check edge-proxy service health
+        requestedTool:
+          $ref: "#/components/schemas/ToolName"
+        targetService:
+          type: string
+          maxLength: 64
+          pattern: "^[a-zA-Z0-9._-]+$"
+          example: edge-proxy
+    ExecuteSuccessResponse:
+      type: object
+      required: [decision, tool, riskLevel, targetService, reason, actor, result, auditId, requestId, latencyMs]
+      properties:
+        decision:
+          type: string
+          enum: [ALLOWED]
+        tool:
+          $ref: "#/components/schemas/ToolName"
+        riskLevel:
+          $ref: "#/components/schemas/RiskLevel"
+        targetService:
+          type: string
+        reason:
+          type: string
+        actor:
+          $ref: "#/components/schemas/Identity"
+        result:
+          type: object
+          additionalProperties: true
+        auditId:
+          type: string
+          format: uuid
+        requestId:
+          type: string
+        latencyMs:
+          type: number
+          description: End-to-end gateway decision latency in milliseconds (2-decimal precision)
+    PolicyDeniedResponse:
+      type: object
+      required: [error, tool, riskLevel, targetService, requiredScope, allowedRoles, reason, actor, auditId, requestId, latencyMs]
+      properties:
+        error:
+          type: string
+          enum: [POLICY_DENIED]
+        tool:
+          $ref: "#/components/schemas/ToolName"
+        riskLevel:
+          $ref: "#/components/schemas/RiskLevel"
+        targetService:
+          type: string
+        requiredScope:
+          type: string
+        allowedRoles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Role"
+        reason:
+          type: string
+        actor:
+          $ref: "#/components/schemas/Identity"
+        auditId:
+          type: string
+          format: uuid
+        requestId:
+          type: string
+        latencyMs:
+          type: number
+          description: End-to-end gateway decision latency in milliseconds (2-decimal precision)
+    RateLimitedResponse:
+      type: object
+      required: [error, message, tool, targetService, retryAfterSec, auditId, requestId, latencyMs]
+      properties:
+        error:
+          type: string
+          enum: [RATE_LIMITED]
+        message:
+          type: string
+        tool:
+          $ref: "#/components/schemas/ToolName"
+        targetService:
+          type: string
+        retryAfterSec:
+          type: integer
+        auditId:
+          type: string
+          format: uuid
+        requestId:
+          type: string
+        latencyMs:
+          type: number
+          description: End-to-end gateway decision latency in milliseconds (2-decimal precision)
+    ErrorResponse:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          example: UNAUTHENTICATED
+        message:
+          type: string
+        auditId:
+          type: string
+          format: uuid
+        requestId:
+          type: string
+    AuditEvent:
+      type: object
+      required: [id, requestId, ts, sub, roles, authSource, tool, targetService, statusCode, decision, reason, latencyMs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        requestId:
+          type: string
+        ts:
+          type: string
+          format: date-time
+        sub:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Role"
+        authSource:
+          type: string
+          enum: [oidc-jwt, demo-header]
+        tool:
+          type: string
+          enum: [get_service_health, query_incident_logs, revoke_api_key, auth_gate]
+        targetService:
+          type: string
+        statusCode:
+          type: integer
+        decision:
+          type: string
+          enum: [ALLOWED, DENIED, RATE_LIMITED]
+        reason:
+          type: string
+        latencyMs:
+          type: number
+          description: End-to-end gateway decision latency in milliseconds (2-decimal precision)
+    AuditResponse:
+      type: object
+      required: [scope, subject, count, events, requestId]
+      properties:
+        scope:
+          type: string
+          enum: [organization, self]
+        subject:
+          type: string
+        count:
+          type: integer
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEvent"
+        requestId:
+          type: string

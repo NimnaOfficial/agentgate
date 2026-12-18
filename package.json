@@ -1,0 +1,17 @@
+{
+  "name": "agentgate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Policy-Gated AI Agent Tool & Identity Gateway — convenience scripts (backend/ and frontend/ remain independently deployable).",
+  "license": "MIT",
+  "scripts": {
+    "install:all": "npm --prefix backend ci && npm --prefix frontend ci",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
+    "test": "npm --prefix backend test",
+    "lint": "npm --prefix frontend run lint",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "verify": "npm run typecheck && npm test && npm run lint && npm run build"
+  }
+}
