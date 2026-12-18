@@ -35,6 +35,7 @@ export function getChoreoOidcConfig(): ChoreoOidcConfig {
 }
 
 let clientPromise: Promise<ThunderIDBrowserClient> | null = null;
+let callbackOrRestorePromise: Promise<ChoreoSessionResult> | null = null;
 
 async function getClient(): Promise<ThunderIDBrowserClient> {
   const cfg = getChoreoOidcConfig();
@@ -99,8 +100,19 @@ function cleanAuthCallbackUrl(): void {
 /**
  * Completes an OAuth2 PKCE redirect callback (`?code=...`) or restores an existing
  * Choreo IAM session from sessionStorage without loading the SDK unnecessarily on cold visits.
+ *
+ * Memoized as a single in-flight promise so React StrictMode double-effects never invoke
+ * `client.signIn({ callOnlyOnRedirect: true })` twice concurrently (which would strip `?code=`
+ * on the first call and cause the second call to redirect back to the IdP in a loop).
  */
-export async function completeChoreoCallbackOrRestore(): Promise<ChoreoSessionResult> {
+export function completeChoreoCallbackOrRestore(): Promise<ChoreoSessionResult> {
+  if (!callbackOrRestorePromise) {
+    callbackOrRestorePromise = runCallbackOrRestore();
+  }
+  return callbackOrRestorePromise;
+}
+
+async function runCallbackOrRestore(): Promise<ChoreoSessionResult> {
   const cfg = getChoreoOidcConfig();
   if (!cfg.configured) {
     return { signedIn: false, accessToken: null };
@@ -121,7 +133,7 @@ export async function completeChoreoCallbackOrRestore(): Promise<ChoreoSessionRe
 
   try {
     const client = await getClient();
-    if (isCallback) {
+    if (isCallback && hasOAuthCallbackParams()) {
       await client.signIn({ callOnlyOnRedirect: true });
       cleanAuthCallbackUrl();
     }
@@ -159,5 +171,6 @@ export async function signOutFromChoreo(): Promise<void> {
     }
   } finally {
     clientPromise = null;
+    callbackOrRestorePromise = null;
   }
 }
