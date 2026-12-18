@@ -29,59 +29,56 @@ export function PolicyMatrix({
   }
 
   return (
-    <section className="card policy-card" aria-label="Live Policy Matrix">
-      <div className="section-head">
-        <div>
-          <h2>3. Live Policy Matrix &amp; Tool Registry</h2>
-          <p className="section-desc">
-            Authoritative rules loaded dynamically from <code className="inline-code">GET /api/v1/policies</code>.
-          </p>
+    <section className="hud-panel hud-corners" aria-label="Live Policy Matrix">
+      <div className="panel-head">
+        <div className="panel-title-group">
+          <span className="sec-index">A</span>
+          <div>
+            <h2>LIVE POLICY REGISTRY</h2>
+            <span className="panel-sub">HYDRATED FROM GET /API/V1/POLICIES</span>
+          </div>
         </div>
-        <span className="meta-chip mono">{policies.length} GOVERNED TOOLS</span>
+        <span className="mono metric-tag">{policies.length} TOOLS</span>
       </div>
 
       {policies.length === 0 ? (
-        <div className="empty-state">
-          Policy registry unavailable — connect to the AgentGate backend to hydrate live tool policies.
-        </div>
+        <div className="empty-state mono">AWAITING POLICY CATALOG SYNC...</div>
       ) : (
-        <div className="policy-grid">
+        <div className="policy-list">
           {policies.map((policy) => {
             const prediction = predictOutcome(policy);
             return (
               <article key={policy.name} className={`policy-tile risk-${policy.riskLevel}`}>
-                <div className="policy-tile-head">
-                  <div>
-                    <div className="policy-name mono">{policy.name}</div>
-                    <div className="policy-display">{policy.displayName}</div>
+                <div className="policy-tile-top">
+                  <div className="policy-name-block">
+                    <span className="policy-name mono">{policy.name}</span>
+                    <span className={`risk-badge risk-badge-${policy.riskLevel}`}>
+                      {policy.riskLevel.toUpperCase()}
+                    </span>
                   </div>
-                  <span className={`risk-badge risk-badge-${policy.riskLevel}`}>
-                    {policy.riskLevel.toUpperCase()} RISK
-                  </span>
+                  <button
+                    type="button"
+                    className="btn-exec mono"
+                    disabled={loading}
+                    onClick={() => onQuickTest(policy)}
+                  >
+                    EXEC ▶
+                  </button>
                 </div>
 
                 <p className="policy-desc">{policy.description}</p>
 
-                <div className="policy-reqs">
-                  <div className="policy-req-row">
-                    <span className="claims-key">Required Scope</span>
+                <div className="policy-meta-row">
+                  <div className="pill-group-left">
                     <span className="claim-pill pill-cyan mono">{policy.requiredScope}</span>
+                    {policy.allowedRoles.map((role) => (
+                      <span key={role} className="claim-pill pill-purple mono">
+                        {role}
+                      </span>
+                    ))}
                   </div>
-                  <div className="policy-req-row">
-                    <span className="claims-key">Allowed Roles</span>
-                    <div className="pill-group">
-                      {policy.allowedRoles.map((role) => (
-                        <span key={role} className="claim-pill pill-purple mono">
-                          {role}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="policy-tile-foot">
                   <span
-                    className={`predict-pill ${
+                    className={`predict-tag mono ${
                       prediction === "ALLOW"
                         ? "pred-allow"
                         : prediction === "DENY"
@@ -90,19 +87,11 @@ export function PolicyMatrix({
                     }`}
                   >
                     {prediction === "ALLOW"
-                      ? "Current identity: WILL ALLOW"
+                      ? "✓ ALLOW"
                       : prediction === "DENY"
-                        ? "Current identity: WILL DENY (403)"
-                        : "Unauthenticated: 401"}
+                        ? "✕ 403"
+                        : "! 401"}
                   </span>
-                  <button
-                    type="button"
-                    className="btn-compact"
-                    disabled={loading}
-                    onClick={() => onQuickTest(policy)}
-                  >
-                    Test Tool
-                  </button>
                 </div>
               </article>
             );

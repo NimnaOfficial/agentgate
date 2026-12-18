@@ -8,6 +8,7 @@ interface PayloadInspectorProps {
 
 export function PayloadInspector({ trace }: PayloadInspectorProps) {
   const [copied, setCopied] = useState(false);
+  const [tab, setTab] = useState<"json" | "headers">("json");
 
   const formattedJson = trace ? JSON.stringify(trace.body, null, 2) : null;
 
@@ -23,63 +24,93 @@ export function PayloadInspector({ trace }: PayloadInspectorProps) {
   }
 
   return (
-    <section className="card inspector-card">
-      <div className="section-head">
-        <div>
-          <h2>4. Policy Decision &amp; Response Inspector</h2>
-          <p className="section-desc">
-            Structured gateway verdict, downstream payload, and live HTTP telemetry headers.
-          </p>
+    <section className="hud-panel hud-corners inspector-card" aria-label="Decision Response Inspector">
+      <div className="panel-head">
+        <div className="panel-title-group">
+          <span className="sec-index">C</span>
+          <div>
+            <h2>DECISION TELEMETRY</h2>
+            <span className="panel-sub">VERDICT PAYLOAD &amp; HTTP HEADERS</span>
+          </div>
         </div>
         <div className="inspector-actions">
           {trace && (
             <span className={`badge ${statusBadgeClass(trace.statusCode)}`}>
-              {trace.statusCode === 0 ? "NETWORK ERROR" : `HTTP ${trace.statusCode}`}
+              {trace.statusCode === 0 ? "OFFLINE" : `HTTP ${trace.statusCode}`}
             </span>
           )}
           <button
             type="button"
-            className="btn-compact"
+            className="btn-compact mono"
             disabled={!formattedJson}
             onClick={handleCopy}
           >
-            {copied ? "Copied!" : "Copy JSON"}
+            {copied ? "COPIED" : "COPY"}
           </button>
         </div>
       </div>
 
-      {trace && (
-        <div className="telemetry-strip">
-          <span className="header-chip mono">
-            <strong>Latency:</strong> {trace.latencyMs} ms
+      <div className="inspector-bar">
+        <div className="jwt-tabs">
+          <button
+            type="button"
+            className={tab === "json" ? "mini-tab active" : "mini-tab"}
+            onClick={() => setTab("json")}
+          >
+            PAYLOAD JSON
+          </button>
+          <button
+            type="button"
+            className={tab === "headers" ? "mini-tab active" : "mini-tab"}
+            onClick={() => setTab("headers")}
+          >
+            HEADERS
+          </button>
+        </div>
+        {trace && (
+          <span className="mono metric-tag">
+            {trace.latencyMs}ms · {trace.actorLabel}
           </span>
-          {trace.requestId && (
-            <span className="header-chip mono">
-              <strong>X-Request-Id:</strong> {trace.requestId}
+        )}
+      </div>
+
+      {tab === "json" ? (
+        <pre className="code-block response-pre">
+          {formattedJson ??
+            "// Awaiting execution...\n// Trigger any one-click scenario or execute a tool request to inspect the live gateway response."}
+        </pre>
+      ) : (
+        <div className="headers-table mono">
+          <div className="claims-row">
+            <span className="claims-key">HTTP STATUS</span>
+            <span>{trace ? (trace.statusCode === 0 ? "NETWORK_ERROR" : trace.statusCode) : "—"}</span>
+          </div>
+          <div className="claims-row">
+            <span className="claims-key">X-REQUEST-ID</span>
+            <span className="truncate-text" title={trace?.requestId ?? ""}>
+              {trace?.requestId ?? "—"}
             </span>
-          )}
-          {trace.rateLimit && (
-            <>
-              <span className="header-chip mono">
-                <strong>X-RateLimit-Limit:</strong> {trace.rateLimit.limit}
-              </span>
-              <span className="header-chip mono">
-                <strong>X-RateLimit-Remaining:</strong> {trace.rateLimit.remaining}
-              </span>
-              {trace.rateLimit.retryAfterSec !== null && (
-                <span className="header-chip header-chip-warn mono">
-                  <strong>Retry-After:</strong> {trace.rateLimit.retryAfterSec}s
-                </span>
-              )}
-            </>
-          )}
+          </div>
+          <div className="claims-row">
+            <span className="claims-key">X-RATELIMIT-LIMIT</span>
+            <span>{trace?.rateLimit ? trace.rateLimit.limit : "—"}</span>
+          </div>
+          <div className="claims-row">
+            <span className="claims-key">X-RATELIMIT-REMAINING</span>
+            <span>{trace?.rateLimit ? trace.rateLimit.remaining : "—"}</span>
+          </div>
+          <div className="claims-row">
+            <span className="claims-key">X-RATELIMIT-RESET</span>
+            <span>{trace?.rateLimit?.resetEpochSec ?? "—"}</span>
+          </div>
+          <div className="claims-row">
+            <span className="claims-key">RETRY-AFTER</span>
+            <span className={trace?.rateLimit?.retryAfterSec ? "tone-purple" : ""}>
+              {trace?.rateLimit?.retryAfterSec ? `${trace.rateLimit.retryAfterSec}s` : "—"}
+            </span>
+          </div>
         </div>
       )}
-
-      <pre className="code-block response-pre">
-        {formattedJson ??
-          "Run any one-click scenario or execute a tool request above to inspect the live gateway decision payload."}
-      </pre>
     </section>
   );
 }

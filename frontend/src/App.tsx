@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { AuditConsole } from "./components/AuditConsole.tsx";
+import { DecisionMatrix } from "./components/DecisionMatrix.tsx";
 import { DemoScenarios } from "./components/DemoScenarios.tsx";
 import { IdentityPanel } from "./components/IdentityPanel.tsx";
 import { KpiBar } from "./components/KpiBar.tsx";
+import { LatencyWaveform } from "./components/LatencyWaveform.tsx";
 import { PayloadInspector } from "./components/PayloadInspector.tsx";
 import { PipelineVisualizer } from "./components/PipelineVisualizer.tsx";
 import { PolicyMatrix } from "./components/PolicyMatrix.tsx";
 import { RequestWorkbench } from "./components/RequestWorkbench.tsx";
+import { TacticalGlobe } from "./components/TacticalGlobe.tsx";
 import { TopBar } from "./components/TopBar.tsx";
 import type {
   AuditEvent,
@@ -43,6 +46,22 @@ interface ExecutePayload {
   targetService?: string;
 }
 
+interface GatewayMetadata {
+  health: HealthResponse;
+  catalog: PolicyCatalogResponse | null;
+}
+
+interface AuditFetchResult {
+  events: AuditEvent[];
+  scope: "organization" | "self" | "unauthenticated" | null;
+  notice: string | null;
+}
+
+const UNAUTH_AUDIT_NOTICE =
+  "Audit trail is identity-scoped: select a caller role or provide a valid Bearer JWT to view events.";
+
+const EMPTY_AUDIT: AuditFetchResult = { events: [], scope: null, notice: null };
+
 function buildHeaders(creds: CallerCredentials, json = true): Record<string, string> {
   const headers: Record<string, string> = {};
   if (json) headers["Content-Type"] = "application/json";
@@ -53,6 +72,11 @@ function buildHeaders(creds: CallerCredentials, json = true): Record<string, str
     headers["X-Demo-Role"] = creds.demoRole;
   }
   return headers;
+}
+
+function hasAuthHeaders(creds: CallerCredentials): boolean {
+  const headers = buildHeaders(creds, false);
+  return Boolean(headers.Authorization || headers["X-Demo-Role"]);
 }
 
 function describeActor(creds: CallerCredentials): string {
@@ -85,27 +109,6 @@ function pickString(body: unknown, key: string): string | null {
   }
   return null;
 }
-
-function hasAuthHeaders(creds: CallerCredentials): boolean {
-  const headers = buildHeaders(creds, false);
-  return Boolean(headers.Authorization || headers["X-Demo-Role"]);
-}
-
-interface GatewayMetadata {
-  health: HealthResponse;
-  catalog: PolicyCatalogResponse | null;
-}
-
-interface AuditFetchResult {
-  events: AuditEvent[];
-  scope: "organization" | "self" | "unauthenticated" | null;
-  notice: string | null;
-}
-
-const UNAUTH_AUDIT_NOTICE =
-  "Audit trail is identity-scoped: select a caller role or provide a valid Bearer JWT to view events.";
-
-const EMPTY_AUDIT: AuditFetchResult = { events: [], scope: null, notice: null };
 
 async function fetchGatewayMetadata(): Promise<GatewayMetadata | null> {
   try {
@@ -161,14 +164,11 @@ export default function App() {
   const [trace, setTrace] = useState<ExecutionTrace | null>(null);
   const [history, setHistory] = useState<ExecutionTrace[]>([]);
   const [rateLimit, setRateLimit] = useState<RateLimitSnapshot | null>(null);
-
   const [auditResult, setAuditResult] = useState<AuditFetchResult>(EMPTY_AUDIT);
 
   const credentials: CallerCredentials = { mode: uiAuthMode, demoRole, bearerToken };
   const hasCredentials = hasAuthHeaders(credentials);
 
-  // The audit feed is identity-scoped; without credentials, derive the locked view instead of
-  // querying (which would only pollute the audit log with console-generated 401s).
   const auditView: AuditFetchResult = hasCredentials
     ? auditResult
     : { events: [], scope: "unauthenticated", notice: UNAUTH_AUDIT_NOTICE };
@@ -197,7 +197,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // Hydrate gateway posture + live policy registry, then run periodic liveness checks.
     let cancelled = false;
     const tick = () => {
       void fetchGatewayMetadata().then((meta) => {
@@ -242,7 +241,7 @@ export default function App() {
         id: crypto.randomUUID(),
         timestamp: new Date().toISOString(),
         statusCode: res.status,
-        latencyMs: Math.round(performance.now() - started),
+        latencyMs: Math.round((performance.now() - started) * 100) / 100,
         requestId: res.headers.get("X-Request-Id"),
         tool: pickString(body, "tool") ?? payload.requestedTool ?? null,
         targetService: pickString(body, "targetService") ?? payload.targetService ?? null,
@@ -257,7 +256,7 @@ export default function App() {
         id: crypto.randomUUID(),
         timestamp: new Date().toISOString(),
         statusCode: 0,
-        latencyMs: Math.round(performance.now() - started),
+        latencyMs: Math.round((performance.now() - started) * 100) / 100,
         requestId: null,
         tool: payload.requestedTool ?? null,
         targetService: payload.targetService ?? null,
@@ -300,7 +299,11 @@ export default function App() {
       for (let i = 0; i < count; i++) {
         const result = await sendExecute(
           creds,
-          { prompt: "Check edge-proxy service health", requestedTool: "get_service_health", targetService: "edge-proxy" },
+          {
+            prompt: "Check edge-proxy service health",
+            requestedTool: "get_service_health",
+            targetService: "edge-proxy"
+          },
           scenarioLabel
         );
         results.push(result);
@@ -341,7 +344,11 @@ export default function App() {
     setPrompt(policy.samplePrompt);
     setRequestedTool(policy.name);
     setTargetService("");
-    void runExecute(credentials, { prompt: policy.samplePrompt, requestedTool: policy.name }, `Test ${policy.name}`);
+    void runExecute(
+      credentials,
+      { prompt: policy.samplePrompt, requestedTool: policy.name },
+      `EXEC ${policy.name}`
+    );
   }
 
   function handleScenario(id: ScenarioId) {
@@ -349,7 +356,6 @@ export default function App() {
     const persona = (role: DemoRole): CallerCredentials =>
       serverIsDemo ? { mode: "demo", demoRole: role, bearerToken } : credentials;
 
-    // Reflect the scenario persona in the identity panel so reviewers see who is calling.
     const applyPersona = (role: DemoRole) => {
       if (serverIsDemo) {
         setUiAuthMode("demo");
@@ -363,27 +369,34 @@ export default function App() {
         applyPersona("none");
         setPrompt("Revoke auth-gateway API key");
         setRequestedTool("revoke_api_key");
-        void runExecute(anon, { prompt: "Revoke auth-gateway API key", requestedTool: "revoke_api_key" }, "Zero-Trust Gate");
+        setTargetService("auth-gateway");
+        void runExecute(
+          anon,
+          { prompt: "Revoke auth-gateway API key", requestedTool: "revoke_api_key", targetService: "auth-gateway" },
+          "ZERO-TRUST 401"
+        );
         break;
       }
       case "privesc-403":
         applyPersona("viewer");
         setPrompt("Revoke auth-gateway API key");
         setRequestedTool("revoke_api_key");
+        setTargetService("auth-gateway");
         void runExecute(
           persona("viewer"),
           { prompt: "Revoke auth-gateway API key", requestedTool: "revoke_api_key", targetService: "auth-gateway" },
-          "Privilege Escalation Block"
+          "PRIVESC BLOCK 403"
         );
         break;
       case "authorized-200":
         applyPersona("admin");
         setPrompt("Revoke auth-gateway API key");
         setRequestedTool("revoke_api_key");
+        setTargetService("auth-gateway");
         void runExecute(
           persona("admin"),
           { prompt: "Revoke auth-gateway API key", requestedTool: "revoke_api_key", targetService: "auth-gateway" },
-          "Authorized Execution"
+          "ADMIN EXEC 200"
         );
         break;
       case "quota-429": {
@@ -392,18 +405,31 @@ export default function App() {
         setRequestedTool("get_service_health");
         setTargetService("edge-proxy");
         const max = health?.rateLimit.max ?? 10;
-        void runBurst(persona("operator"), max + 2, "Quota Protection Burst");
+        void runBurst(persona("operator"), max + 2, "QUOTA BURST 429");
         break;
       }
     }
   }
 
-  // Session-derived metrics (used when the audit feed is not visible for the current identity)
   const countStatus = (code: number) => history.filter((t) => t.statusCode === code).length;
   const localAvgLatencyMs =
     history.length > 0
-      ? Math.round(history.reduce((sum, t) => sum + t.latencyMs, 0) / history.length)
+      ? Math.round((history.reduce((sum, t) => sum + t.latencyMs, 0) / history.length) * 100) / 100
       : null;
+
+  const useAuditCounts = auditView.events.length > 0;
+  const totalAllow = useAuditCounts
+    ? auditView.events.filter((e) => e.statusCode === 200).length
+    : countStatus(200);
+  const total401 = useAuditCounts
+    ? auditView.events.filter((e) => e.statusCode === 401).length
+    : countStatus(401);
+  const total403 = useAuditCounts
+    ? auditView.events.filter((e) => e.statusCode === 403).length
+    : countStatus(403);
+  const total429 = useAuditCounts
+    ? auditView.events.filter((e) => e.statusCode === 429).length
+    : countStatus(429);
 
   const jwtInfo = uiAuthMode === "oidc" ? inspectJwt(bearerToken) : null;
   const activeRoles =
@@ -414,91 +440,132 @@ export default function App() {
     uiAuthMode === "demo" ? demoRole !== "none" : Boolean(jwtInfo?.validFormat);
 
   return (
-    <div className="shell">
-      <TopBar
-        apiBase={API_BASE}
-        health={health}
-        backendOnline={backendOnline}
-        uiAuthMode={uiAuthMode}
-        onChangeAuthMode={setUiAuthMode}
-        onRefreshHealth={reloadMetadata}
-      />
+    <div className="hud-frame">
+      {/* Side architectural calibration rulers (inspired by DataV perimeter HUD) */}
+      <div className="hud-ruler hud-ruler-left" aria-hidden="true" />
+      <div className="hud-ruler hud-ruler-right" aria-hidden="true" />
 
-      {health?.authMode === "demo" && (
-        <div className="demo-ribbon" role="status">
-          <span className="demo-ribbon-dot" />
-          <strong>DEMO MODE ACTIVE</strong> — backend accepts the opt-in <code className="inline-code">X-Demo-Role</code> header for local testing only. Deploy with <code className="inline-code">AUTH_MODE=oidc</code> for zero-trust enforcement.
-        </div>
-      )}
-
-      <KpiBar
-        events={auditView.events}
-        localHistoryCount={history.length}
-        localAllowCount={countStatus(200)}
-        localDenyCount={countStatus(403)}
-        localAuthRejectCount={countStatus(401)}
-        localRateLimitCount={countStatus(429)}
-        localAvgLatencyMs={localAvgLatencyMs}
-        rateLimit={rateLimit}
-        health={health}
-      />
-
-      <PipelineVisualizer trace={trace} loading={loading} />
-
-      <DemoScenarios loading={loading} onRunScenario={handleScenario} />
-
-      <div className="two-col">
-        <IdentityPanel
-          uiAuthMode={uiAuthMode}
-          demoRole={demoRole}
-          bearerToken={bearerToken}
+      <div className="shell">
+        <TopBar
+          apiBase={API_BASE}
           health={health}
           backendOnline={backendOnline}
-          onChangeDemoRole={setDemoRole}
-          onChangeBearerToken={setBearerToken}
+          uiAuthMode={uiAuthMode}
+          totalAllow={totalAllow}
+          total401={total401}
+          total403={total403}
+          total429={total429}
+          onChangeAuthMode={setUiAuthMode}
+          onRefreshHealth={reloadMetadata}
         />
-        <RequestWorkbench
-          prompt={prompt}
-          requestedTool={requestedTool}
-          targetService={targetService}
-          policies={policies}
-          knownServices={knownServices}
-          loading={loading}
-          rateLimitMax={health?.rateLimit.max ?? 10}
-          onChangePrompt={setPrompt}
-          onChangeRequestedTool={setRequestedTool}
-          onChangeTargetService={setTargetService}
-          onExecute={() => void runExecute(credentials, currentPayload())}
-          onBurst={() =>
-            void runBurst(credentials, Math.min(20, (health?.rateLimit.max ?? 10) + 2), "Manual Burst")
-          }
+
+        {health?.authMode === "demo" && (
+          <div className="demo-ribbon" role="status">
+            <span className="demo-ribbon-dot" />
+            <strong>DEMO MODE ACTIVE</strong> — Backend accepts opt-in{" "}
+            <code className="inline-code">X-Demo-Role</code> for local evaluation only. Deploy with{" "}
+            <code className="inline-code">AUTH_MODE=oidc</code> for zero-trust JWKS enforcement.
+          </div>
+        )}
+
+        <KpiBar
+          events={auditView.events}
+          localHistoryCount={history.length}
+          localAllowCount={countStatus(200)}
+          localDenyCount={countStatus(403)}
+          localAuthRejectCount={countStatus(401)}
+          localRateLimitCount={countStatus(429)}
+          localAvgLatencyMs={localAvgLatencyMs}
+          rateLimit={rateLimit}
+          health={health}
         />
+
+        {/* 3-Column Aerospace Tactical Command Grid */}
+        <main className="command-grid">
+          {/* LEFT RAIL: Live Policy Registry + Waveform + Decision Heatmap */}
+          <div className="rail rail-left">
+            <PolicyMatrix
+              policies={policies}
+              activeRoles={activeRoles}
+              activeScopes={activeScopes}
+              isAuthenticated={isAuthenticated}
+              loading={loading}
+              onQuickTest={handleQuickTest}
+            />
+            <LatencyWaveform events={auditView.events} history={history} />
+            <DecisionMatrix events={auditView.events} history={history} />
+          </div>
+
+          {/* CENTER STAGE: Orbital 3D Zero-Trust Core + Pipeline + Scenarios + Command Deck */}
+          <div className="rail rail-center">
+            <TacticalGlobe
+              trace={trace}
+              events={auditView.events}
+              loading={loading}
+              authMode={health?.authMode ?? "demo"}
+              backendOnline={backendOnline}
+            />
+            <PipelineVisualizer trace={trace} loading={loading} />
+            <DemoScenarios loading={loading} onRunScenario={handleScenario} />
+            <RequestWorkbench
+              prompt={prompt}
+              requestedTool={requestedTool}
+              targetService={targetService}
+              policies={policies}
+              knownServices={knownServices}
+              loading={loading}
+              rateLimitMax={health?.rateLimit.max ?? 10}
+              onChangePrompt={setPrompt}
+              onChangeRequestedTool={setRequestedTool}
+              onChangeTargetService={setTargetService}
+              onExecute={() => void runExecute(credentials, currentPayload())}
+              onBurst={() =>
+                void runBurst(
+                  credentials,
+                  Math.min(20, (health?.rateLimit.max ?? 10) + 2),
+                  "MANUAL BURST 429"
+                )
+              }
+            />
+          </div>
+
+          {/* RIGHT RAIL: Early-Warning Beacons + Caller Identity Dossier + Decision Telemetry */}
+          <div className="rail rail-right">
+            <IdentityPanel
+              uiAuthMode={uiAuthMode}
+              demoRole={demoRole}
+              bearerToken={bearerToken}
+              health={health}
+              backendOnline={backendOnline}
+              rateLimit={rateLimit}
+              onChangeDemoRole={setDemoRole}
+              onChangeBearerToken={setBearerToken}
+            />
+            <PayloadInspector trace={trace} />
+          </div>
+        </main>
+
+        {/* FULL-WIDTH BOTTOM DOCK: Identity-Scoped Forensic Audit Console */}
+        <AuditConsole
+          events={auditView.events}
+          auditScope={auditView.scope}
+          auditNotice={auditView.notice}
+          onRefresh={() => void refreshAudit(credentials)}
+        />
+
+        {/* Bottom Global HUD Telemetry Strip */}
+        <footer className="hud-footer mono">
+          <div className="footer-pills">
+            <span><i className="sq sq-cyan" />GOVERN AI AGENTS</span>
+            <span><i className="sq sq-ok" />GOVERN APIS</span>
+            <span><i className="sq sq-warn" />CONNECT SYSTEMS</span>
+            <span><i className="sq sq-deny" />SECURE IDENTITIES</span>
+          </div>
+          <span className="footer-copy">
+            AGENTGATE // OPENAPI 3.0.3 · OIDC JWKS · MIT © NIMNAOFFICIAL
+          </span>
+        </footer>
       </div>
-
-      <PolicyMatrix
-        policies={policies}
-        activeRoles={activeRoles}
-        activeScopes={activeScopes}
-        isAuthenticated={isAuthenticated}
-        loading={loading}
-        onQuickTest={handleQuickTest}
-      />
-
-      <PayloadInspector trace={trace} />
-
-      <AuditConsole
-        events={auditView.events}
-        auditScope={auditView.scope}
-        auditNotice={auditView.notice}
-        onRefresh={() => void refreshAudit(credentials)}
-      />
-
-      <footer className="footer">
-        <span>
-          AgentGate · Govern AI Agents · Govern APIs · Connect Systems · Secure Identities
-        </span>
-        <span className="mono">MIT © K. G. L. Sandanimne / NimnaOfficial</span>
-      </footer>
     </div>
   );
 }

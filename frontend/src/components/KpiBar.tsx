@@ -23,7 +23,6 @@ export function KpiBar({
   rateLimit,
   health
 }: KpiBarProps) {
-  // Prefer audit log metrics when available, blended with local session observations when unauthenticated
   const useAudit = events.length > 0;
   const total = useAudit ? events.length : localHistoryCount;
   const allowed = useAudit
@@ -52,61 +51,67 @@ export function KpiBar({
   const quotaTone = pct === 0 ? "danger" : pct <= 30 ? "warn" : "ok";
 
   return (
-    <section className="kpi-grid" aria-label="Live Gateway Telemetry">
-      <div className="kpi-card">
-        <span className="kpi-label">Total Evaluations</span>
-        <strong className="kpi-value">{total}</strong>
-        <span className="kpi-sub">{useAudit ? "From audit feed" : "Session calls"}</span>
+    <section className="hud-kpi-strip" aria-label="Live Gateway Telemetry">
+      <div className="kpi-cell">
+        <span className="kpi-label">EVALUATIONS</span>
+        <strong className="kpi-value mono">{total}</strong>
+        <span className="kpi-sub">{useAudit ? "Audit stream" : "Session calls"}</span>
       </div>
 
-      <div className="kpi-card">
-        <span className="kpi-label">Allow Rate</span>
-        <strong className="kpi-value tone-ok">
+      <div className="kpi-cell">
+        <span className="kpi-label">ALLOW RATE</span>
+        <strong className="kpi-value mono tone-ok">
           {allowRate !== null ? `${allowRate}%` : "—"}
         </strong>
-        <span className="kpi-sub">{allowed} permitted (200)</span>
+        <span className="kpi-sub">{allowed} passed (200)</span>
       </div>
 
-      <div className="kpi-card">
-        <span className="kpi-label">Policy Denials</span>
-        <strong className="kpi-value tone-deny">{denied403}</strong>
+      <div className="kpi-cell">
+        <span className="kpi-label">POLICY DENIALS</span>
+        <strong className="kpi-value mono tone-deny">{denied403}</strong>
         <span className="kpi-sub">RBAC / Scope (403)</span>
       </div>
 
-      <div className="kpi-card">
-        <span className="kpi-label">Auth Rejections</span>
-        <strong className="kpi-value tone-warn">{auth401}</strong>
-        <span className="kpi-sub">Zero-Trust Gate (401)</span>
+      <div className="kpi-cell">
+        <span className="kpi-label">AUTH REJECTS</span>
+        <strong className="kpi-value mono tone-warn">{auth401}</strong>
+        <span className="kpi-sub">Zero-Trust (401)</span>
       </div>
 
-      <div className="kpi-card">
-        <span className="kpi-label">Rate Limits</span>
-        <strong className="kpi-value tone-purple">{rate429}</strong>
+      <div className="kpi-cell">
+        <span className="kpi-label">RATE LIMITS</span>
+        <strong className="kpi-value mono tone-purple">{rate429}</strong>
         <span className="kpi-sub">Quota Guard (429)</span>
       </div>
 
-      <div className="kpi-card">
-        <span className="kpi-label">Avg Latency</span>
-        <strong className="kpi-value tone-cyan">
+      <div className="kpi-cell">
+        <span className="kpi-label">AVG LATENCY</span>
+        <strong className="kpi-value mono tone-cyan">
           {avgLatency !== null ? `${avgLatency} ms` : "—"}
         </strong>
-        <span className="kpi-sub">Policy evaluation</span>
+        <span className="kpi-sub">Policy eval</span>
       </div>
 
-      <div className="kpi-card kpi-quota">
+      <div className="kpi-cell kpi-quota-cell">
         <div className="kpi-quota-head">
-          <span className="kpi-label">Subject Quota</span>
+          <span className="kpi-label">SUBJECT QUOTA</span>
           <span className={`mono quota-readout tone-${quotaTone}`}>
             {remaining}/{limit}
           </span>
         </div>
-        <div className="quota-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div
+          className="quota-track"
+          role="progressbar"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
           <div className={`quota-fill quota-${quotaTone}`} style={{ width: `${pct}%` }} />
         </div>
         <span className="kpi-sub">
           {rateLimit?.retryAfterSec
-            ? `Retry after ${rateLimit.retryAfterSec}s`
-            : `Window: ${Math.round((health?.rateLimit.windowMs ?? 60_000) / 1000)}s sliding`}
+            ? `Retry-After ${rateLimit.retryAfterSec}s`
+            : `${Math.round((health?.rateLimit.windowMs ?? 60_000) / 1000)}s sliding window`}
         </span>
       </div>
     </section>

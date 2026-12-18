@@ -64,53 +64,56 @@ export function AuditConsole({
   }
 
   return (
-    <section className="card audit-card" aria-label="Identity-Scoped Audit Console">
-      <div className="section-head">
-        <div>
-          <h2>5. Identity-Scoped Audit Trail Console</h2>
-          <p className="section-desc">
-            <code className="inline-code">admin</code> sees organization-wide events; non-admin subjects see strictly their own verified <code className="inline-code">sub</code>.
-          </p>
+    <section className="hud-panel hud-corners audit-card" aria-label="Identity-Scoped Audit Console">
+      <div className="panel-head">
+        <div className="panel-title-group">
+          <span className="sec-index">F</span>
+          <div>
+            <h2>IDENTITY-SCOPED AUDIT LOG</h2>
+            <span className="panel-sub">
+              ADMIN = ORG-WIDE VISIBILITY · NON-ADMIN = SELF-SCOPED BY VERIFIED SUB
+            </span>
+          </div>
         </div>
 
         <div className="audit-head-actions">
           {auditScope && (
             <span
-              className={`meta-chip ${
+              className={`mono metric-tag ${
                 auditScope === "organization"
-                  ? "meta-accent"
+                  ? "tag-cyan"
                   : auditScope === "self"
-                    ? "meta-ok"
-                    : "meta-warn"
+                    ? "tag-ok"
+                    : "tag-warn"
               }`}
             >
               SCOPE: {auditScope.toUpperCase()}
             </span>
           )}
-          <button type="button" className="btn-compact" onClick={onRefresh}>
-            Refresh
+          <button type="button" className="btn-compact mono" onClick={onRefresh}>
+            REFRESH
           </button>
           <button
             type="button"
-            className="btn-compact"
+            className="btn-compact mono"
             disabled={filtered.length === 0}
             onClick={handleCopyJson}
           >
-            {copied ? "Copied!" : "Copy JSON"}
+            {copied ? "COPIED" : "COPY JSON"}
           </button>
           <button
             type="button"
-            className="btn-compact"
+            className="btn-compact mono"
             disabled={filtered.length === 0}
             onClick={handleExportJson}
           >
-            Export JSON
+            EXPORT JSON
           </button>
         </div>
       </div>
 
       {auditNotice && (
-        <div className="alert-banner alert-warn" style={{ marginBottom: 12 }}>
+        <div className="alert-banner alert-warn" style={{ marginBottom: 10 }}>
           {auditNotice}
         </div>
       )}
@@ -121,11 +124,11 @@ export function AuditConsole({
             <button
               key={code}
               type="button"
-              className={`filter-pill ${filter === code ? "active" : ""}`}
+              className={`filter-pill mono ${filter === code ? "active" : ""}`}
               onClick={() => setFilter(code)}
             >
               <span>{code}</span>
-              <span className="pill-count mono">{countBy(code)}</span>
+              <span className="pill-count">{countBy(code)}</span>
             </button>
           ))}
         </div>
@@ -135,7 +138,7 @@ export function AuditConsole({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search tool, subject, service, reason, or requestId..."
+            placeholder="Filter by tool, subject, service, reason, or requestId..."
             aria-label="Search audit log"
           />
         </div>
@@ -145,22 +148,22 @@ export function AuditConsole({
         <table className="audit-table">
           <thead>
             <tr>
-              <th>Status</th>
-              <th>Time</th>
-              <th>Subject</th>
-              <th>Tool</th>
-              <th>Service</th>
-              <th>Decision Reason</th>
-              <th className="num-col">Latency</th>
+              <th>STATUS</th>
+              <th>TIME</th>
+              <th>SUBJECT</th>
+              <th>TOOL</th>
+              <th>SERVICE</th>
+              <th>DECISION REASON</th>
+              <th className="num-col">LATENCY</th>
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={7} className="empty-cell">
+                <td colSpan={7} className="empty-cell mono">
                   {events.length === 0
-                    ? "No audit events visible for the current identity yet."
-                    : "No audit events match the active filter or search query."}
+                    ? "NO AUDIT EVENTS VISIBLE FOR ACTIVE CALLER IDENTITY."
+                    : "NO EVENTS MATCH ACTIVE FILTER OR SEARCH QUERY."}
                 </td>
               </tr>
             ) : (
@@ -177,7 +180,7 @@ export function AuditConsole({
                     <tr
                       className={`audit-row ${isExpanded ? "expanded" : ""}`}
                       onClick={() => setExpandedId(isExpanded ? null : ev.id)}
-                      title="Click to inspect full audit record"
+                      title="Click to inspect full forensic audit record"
                     >
                       <td>
                         <span className={`badge ${statusBadgeClass(ev.statusCode)}`}>
@@ -196,29 +199,29 @@ export function AuditConsole({
                         <td colSpan={7}>
                           <div className="audit-detail-grid">
                             <div>
-                              <span className="claims-key">Audit ID</span>
+                              <span className="claims-key">AUDIT ID</span>
                               <div className="mono">{ev.id}</div>
                             </div>
                             <div>
-                              <span className="claims-key">Request ID</span>
+                              <span className="claims-key">REQUEST ID</span>
                               <div className="mono">{ev.requestId ?? "—"}</div>
                             </div>
                             <div>
-                              <span className="claims-key">Auth Source</span>
+                              <span className="claims-key">AUTH SOURCE</span>
                               <div className="mono">{ev.authSource}</div>
                             </div>
                             <div>
-                              <span className="claims-key">Roles</span>
+                              <span className="claims-key">ROLES</span>
                               <div className="mono">
                                 {ev.roles.length > 0 ? ev.roles.join(", ") : "none"}
                               </div>
                             </div>
                             <div>
-                              <span className="claims-key">Decision</span>
+                              <span className="claims-key">DECISION</span>
                               <div className="mono">{ev.decision}</div>
                             </div>
                             <div>
-                              <span className="claims-key">Timestamp (ISO)</span>
+                              <span className="claims-key">TIMESTAMP (ISO)</span>
                               <div className="mono">{ev.ts}</div>
                             </div>
                           </div>
