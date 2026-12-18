@@ -261,6 +261,7 @@ export function createApp(overrides?: Partial<AppConfig>): AgentGateAppContext {
         requiredScope: decision.policy.requiredScope,
         allowedRoles: decision.policy.allowedRoles,
         reason: decision.reason,
+        ...(decision.hint ? { hint: decision.hint } : {}),
         actor: identity,
         auditId: event.id,
         requestId,

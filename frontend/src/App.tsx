@@ -22,6 +22,12 @@ import type {
   ToolPolicy,
   UiAuthMode
 } from "./types.ts";
+import {
+  completeChoreoCallbackOrRestore,
+  getChoreoOidcConfig,
+  signInWithChoreo,
+  signOutFromChoreo
+} from "./utils/choreoAuth.ts";
 import { inspectJwt } from "./utils/jwt.ts";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080").replace(/\/$/, "");
@@ -168,8 +174,13 @@ export default function App() {
   const [tourRunning, setTourRunning] = useState(false);
   const [tourStep, setTourStep] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [choreoSignedIn, setChoreoSignedIn] = useState(false);
+  const [choreoBusy, setChoreoBusy] = useState(false);
+  const [choreoError, setChoreoError] = useState<string | null>(null);
   const tourCancelRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
+  const initialModeAlignedRef = useRef(false);
+  const choreoConfig = getChoreoOidcConfig();
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -205,6 +216,12 @@ export default function App() {
     }
     setHealth(meta.health);
     setBackendOnline(true);
+    if (!initialModeAlignedRef.current) {
+      initialModeAlignedRef.current = true;
+      if (meta.health.authMode === "oidc") {
+        setUiAuthMode("oidc");
+      }
+    }
     if (meta.catalog) {
       setPolicies(meta.catalog.policies);
       setKnownServices(meta.catalog.knownServices);
@@ -235,6 +252,60 @@ export default function App() {
       window.clearInterval(timer);
     };
   }, [applyMetadata]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void completeChoreoCallbackOrRestore().then((result) => {
+      if (cancelled) return;
+      if (result.error) {
+        setChoreoError(result.error);
+        setUiAuthMode("oidc");
+        notify(`Choreo IAM sign-in failed: ${result.error}`);
+        return;
+      }
+      if (result.signedIn && result.accessToken) {
+        setChoreoSignedIn(true);
+        setChoreoError(null);
+        setUiAuthMode("oidc");
+        setBearerToken(result.accessToken);
+        notify("Authenticated via Choreo IAM (OIDC PKCE)");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [notify]);
+
+  async function handleChoreoSignIn() {
+    setChoreoBusy(true);
+    setChoreoError(null);
+    try {
+      await signInWithChoreo();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setChoreoError(msg);
+      notify(`Choreo sign-in error: ${msg}`);
+      setChoreoBusy(false);
+    }
+  }
+
+  async function handleChoreoSignOut() {
+    setChoreoBusy(true);
+    setChoreoError(null);
+    try {
+      await signOutFromChoreo();
+      setChoreoSignedIn(false);
+      setBearerToken("");
+      setAuditResult(EMPTY_AUDIT);
+      notify("Signed out from Choreo IAM");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setChoreoError(msg);
+      notify(`Sign-out notice: ${msg}`);
+    } finally {
+      setChoreoBusy(false);
+    }
+  }
 
   useEffect(() => {
     const creds: CallerCredentials = { mode: uiAuthMode, demoRole, bearerToken };
@@ -615,8 +686,17 @@ export default function App() {
               health={health}
               backendOnline={backendOnline}
               rateLimit={rateLimit}
+              choreoConfig={choreoConfig}
+              choreoSignedIn={choreoSignedIn}
+              choreoBusy={choreoBusy}
+              choreoError={choreoError}
               onChangeDemoRole={setDemoRole}
-              onChangeBearerToken={setBearerToken}
+              onChangeBearerToken={(token) => {
+                setBearerToken(token);
+                if (!token.trim()) setChoreoSignedIn(false);
+              }}
+              onChoreoSignIn={() => void handleChoreoSignIn()}
+              onChoreoSignOut={() => void handleChoreoSignOut()}
             />
             <PayloadInspector trace={trace} curlCommand={curlCommand} onNotify={notify} />
           </div>

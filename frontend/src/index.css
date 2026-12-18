@@ -1863,6 +1863,79 @@ button:disabled {
   gap: 8px;
 }
 
+.choreo-sso-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 10px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.07), rgba(139, 92, 246, 0.08));
+}
+
+.choreo-sso-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.choreo-sso-title {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--cyan);
+}
+
+.choreo-sso-sub {
+  font-size: 0.58rem;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.choreo-sso-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-choreo-signin {
+  padding: 6px 11px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  border: 1px solid var(--cyan);
+  background: rgba(34, 211, 238, 0.14);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.18s, box-shadow 0.2s;
+}
+
+.btn-choreo-signin:hover:not(:disabled) {
+  background: rgba(34, 211, 238, 0.28);
+  box-shadow: 0 0 16px rgba(34, 211, 238, 0.28);
+}
+
+.btn-choreo-signout {
+  padding: 6px 11px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  background: rgba(244, 63, 94, 0.12);
+  color: #fecdd3;
+  cursor: pointer;
+}
+
+.btn-choreo-signout:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.24);
+}
+
 .ghost-btn-cyan {
   background: transparent;
   border: none;

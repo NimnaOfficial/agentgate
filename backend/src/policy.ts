@@ -61,7 +61,7 @@ export function resolveServiceFromPrompt(prompt: string): string {
 export function evaluatePolicy(
   identity: Identity,
   tool: ToolName
-): { allowed: boolean; reason: string; policy: ToolPolicy } {
+): { allowed: boolean; reason: string; hint?: string; policy: ToolPolicy } {
   const policy = TOOL_POLICIES[tool];
   const hasScope = identity.scopes.includes(policy.requiredScope);
   const hasRole = identity.roles.some((r) => policy.allowedRoles.includes(r));
@@ -80,9 +80,18 @@ export function evaluatePolicy(
     };
   }
 
+  const hasAnyToolScope = identity.scopes.some((s) =>
+    s === "agent:read" || s === "logs:read" || s === "admin:revoke"
+  );
+  const hint =
+    identity.authSource === "oidc-jwt" && identity.roles.length === 0 && !hasAnyToolScope
+      ? "Verified OIDC token has no recognized AgentGate roles or tool scopes. Expose 'roles' in Choreo IAM Access Token attributes and assign viewer, operator, or admin."
+      : undefined;
+
   return {
     allowed: false,
     reason: `Denied: requires scope '${policy.requiredScope}' or role [${policy.allowedRoles.join(", ")}]`,
+    ...(hint ? { hint } : {}),
     policy
   };
 }

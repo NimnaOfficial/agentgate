@@ -431,6 +431,9 @@ components:
             $ref: "#/components/schemas/Role"
         reason:
           type: string
+        hint:
+          type: string
+          description: Optional diagnostic hint when a verified OIDC token carries zero recognized roles or tool scopes.
         actor:
           $ref: "#/components/schemas/Identity"
         auditId:

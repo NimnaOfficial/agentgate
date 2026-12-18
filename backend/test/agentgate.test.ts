@@ -404,8 +404,121 @@ describe("AgentGate Gateway — OIDC Zero-Trust Fail-Closed Verification", () =>
         body: JSON.stringify({ prompt: "Check edge-proxy service health" })
       });
       assert.equal(guestRes.status, 403);
+      const guestBody = (await guestRes.json()) as { error: string; hint?: string };
+      assert.equal(guestBody.error, "POLICY_DENIED");
+      assert.match(guestBody.hint ?? "", /Choreo IAM Access Token attributes/i);
 
-      // 4. Expired JWT -> 401
+      // 4. Comma-separated roles string ("viewer, operator") & prefixed admin ("Application/admin")
+      const commaRolesToken = await new SignJWT({
+        sub: "choreo-comma-ops",
+        roles: "viewer, operator"
+      })
+        .setProtectedHeader({ alg: "RS256", kid: "agentgate-test-key-1" })
+        .setIssuer("https://api.asgardeo.io/t/hyperii/oauth2/token")
+        .setAudience("agentgate-api")
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(privateKey);
+
+      const commaRes = await fetch(`${gw.baseUrl}/api/v1/agent/execute`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${commaRolesToken}`
+        },
+        body: JSON.stringify({ prompt: "Fetch billing-api incident logs" })
+      });
+      assert.equal(commaRes.status, 200);
+      const commaBody = (await commaRes.json()) as { actor: { roles: string[] } };
+      assert.deepEqual(commaBody.actor.roles, ["viewer", "operator"]);
+
+      const prefixedAdminToken = await new SignJWT({
+        sub: "choreo-prefixed-admin",
+        roles: ["Application/admin"]
+      })
+        .setProtectedHeader({ alg: "RS256", kid: "agentgate-test-key-1" })
+        .setIssuer("https://api.asgardeo.io/t/hyperii/oauth2/token")
+        .setAudience("agentgate-api")
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(privateKey);
+
+      const prefixedAdminRes = await fetch(`${gw.baseUrl}/api/v1/agent/execute`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${prefixedAdminToken}`
+        },
+        body: JSON.stringify({ prompt: "Revoke auth-gateway API key" })
+      });
+      assert.equal(prefixedAdminRes.status, 200);
+
+      // 5. Cross-app token rejection (valid sig & iss, wrong aud -> 401)
+      const wrongAudToken = await new SignJWT({
+        sub: "other-app-admin",
+        roles: ["admin"]
+      })
+        .setProtectedHeader({ alg: "RS256", kid: "agentgate-test-key-1" })
+        .setIssuer("https://api.asgardeo.io/t/hyperii/oauth2/token")
+        .setAudience("different-choreo-client-id")
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(privateKey);
+
+      const wrongAudRes = await fetch(`${gw.baseUrl}/api/v1/agent/execute`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${wrongAudToken}`
+        },
+        body: JSON.stringify({ prompt: "Revoke auth-gateway API key" })
+      });
+      assert.equal(wrongAudRes.status, 401);
+
+      // 6. Wrong issuer rejection -> 401
+      const wrongIssToken = await new SignJWT({
+        sub: "spoofed-issuer-admin",
+        roles: ["admin"]
+      })
+        .setProtectedHeader({ alg: "RS256", kid: "agentgate-test-key-1" })
+        .setIssuer("https://evil-idp.example.com")
+        .setAudience("agentgate-api")
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(privateKey);
+
+      const wrongIssRes = await fetch(`${gw.baseUrl}/api/v1/agent/execute`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${wrongIssToken}`
+        },
+        body: JSON.stringify({ prompt: "Revoke auth-gateway API key" })
+      });
+      assert.equal(wrongIssRes.status, 401);
+
+      // 7. Missing sub claim rejected -> 401
+      const missingSubToken = await new SignJWT({
+        roles: ["admin"]
+      })
+        .setProtectedHeader({ alg: "RS256", kid: "agentgate-test-key-1" })
+        .setIssuer("https://api.asgardeo.io/t/hyperii/oauth2/token")
+        .setAudience("agentgate-api")
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(privateKey);
+
+      const missingSubRes = await fetch(`${gw.baseUrl}/api/v1/agent/execute`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${missingSubToken}`
+        },
+        body: JSON.stringify({ prompt: "Revoke auth-gateway API key" })
+      });
+      assert.equal(missingSubRes.status, 401);
+
+      // 8. Expired JWT -> 401
       const expiredToken = await new SignJWT({
         sub: "expired-admin",
         roles: ["admin"]

@@ -178,9 +178,21 @@ npm run verify
 
 ---
 
-## Choreo Cloud & OIDC Deployment Guide
+## Choreo Cloud & ThunderID OIDC Setup
 
-### Backend Service Component (`backend/`)
+AgentGate integrates natively with **Choreo IAM (ThunderID OIDC)** using **PKCE (S256)** in the browser (`@thunderid/browser`, lazy-loaded into an async chunk) and **6-point cryptographic JWT verification** on the backend (`jose` remote JWKS + explicit asymmetric algorithms `RS256`/`ES256`/`PS256` + `iss` + `aud` + `exp`/`nbf` + non-empty `sub`).
+
+### 1. Configure Choreo IAM (`@hyperii` / `hyperii-gateway`)
+
+1. **Register the SPA Application**: In Choreo Cloud IAM, create a React/SPA application and record the **Client ID** and **Issuer URL** (e.g. `https://<env>-iam.dp1.us.cloud.choreolabs.io`).
+2. **Add Authorized Redirect & Post-Logout URIs**:
+   - Local development: `http://localhost:5173`
+   - Production: `https://<your-deployed-frontend-url>` (update after deploying the frontend)
+3. **Expose Access Token Attributes**: Under the application's **Token / Attributes** settings, include **`email`** and **`roles`** in the **Access Token** so AgentGate's backend receives them directly inside the verified JWT.
+4. **Create Roles & Test Users**: Create `viewer`, `operator`, and `admin` roles and assign them to test accounts (AgentGate normalizes JSON arrays, comma/space-separated strings, and `Application/*` / `Internal/*` prefixes).
+5. **Deploy IAM to Development** and confirm `<OIDC_ISSUER>/.well-known/openid-configuration` and `<OIDC_ISSUER>/oauth2/jwks` return `200 OK`.
+
+### 2. Backend Service Component (`backend/`)
 
 | Field | Configuration |
 | --- | --- |
@@ -194,21 +206,37 @@ npm run verify
 | Environment Variable | Required | Example |
 | --- | :---: | --- |
 | `AUTH_MODE` | ✅ | `oidc` |
-| `OIDC_JWKS_URI` | ✅ | `https://api.asgardeo.io/t/<org>/oauth2/jwks` |
-| `OIDC_ISSUER` | Recommended | `https://api.asgardeo.io/t/<org>/oauth2/token` |
-| `OIDC_AUDIENCE` | Recommended | `<choreo-oauth-client-id>` |
-| `ALLOWED_ORIGINS` | ✅ | `https://<your-console>.choreoapps.dev` |
+| `OIDC_ISSUER` | ✅ | `https://<env>-iam.dp1.us.cloud.choreolabs.io` |
+| `OIDC_JWKS_URI` | ✅ | `https://<env>-iam.dp1.us.cloud.choreolabs.io/oauth2/jwks` |
+| `OIDC_AUDIENCE` | ✅ | `<choreo-client-id>` (prevents cross-app token reuse) |
+| `ALLOWED_ORIGINS` | ✅ | `https://<your-console>.choreoapps.dev,http://localhost:5173` |
 | `RATE_LIMIT_MAX` | Optional | `10` |
 | `RATE_LIMIT_WINDOW_MS` | Optional | `60000` |
 | `AUDIT_BUFFER_SIZE` | Optional | `200` |
-| `TRUST_PROXY` | Optional | `true` |
+| `TRUST_PROXY` | Recommended | `true` |
 
-### Frontend Web App Component (`frontend/`)
+### 3. Frontend Web App Component (`frontend/`)
 
 - **Build Context**: `frontend/`
 - **Build Command**: `npm ci && npm run build`
 - **Output Directory**: `dist/`
-- **Build-Time Env Var**: `VITE_API_BASE_URL=https://<your-choreo-backend-url>`
+- **Build-Time Environment Variables**:
+  - `VITE_API_BASE_URL=https://<your-choreo-backend-url>`
+  - `VITE_CHOREO_IAM_BASE_URL=https://<env>-iam.dp1.us.cloud.choreolabs.io`
+  - `VITE_CHOREO_CLIENT_ID=<choreo-client-id>`
+  - `VITE_CHOREO_REDIRECT_URI=https://<your-deployed-frontend-url>` *(optional — defaults to `window.location.origin`)*
+
+### 4. Smoke-Test Any Local or Deployed Gateway
+
+```bash
+# Unauthenticated & fail-closed security check
+node backend/scripts/verify-live.mjs --base-url https://<your-choreo-backend-url>
+
+# Full authenticated policy + audit check with a live Choreo access JWT
+node backend/scripts/verify-live.mjs \
+  --base-url https://<your-choreo-backend-url> \
+  --token "$CHOREO_ACCESS_TOKEN"
+```
 
 ---
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DemoRole, HealthResponse, RateLimitSnapshot, UiAuthMode } from "../types.ts";
+import type { ChoreoOidcConfig } from "../utils/choreoAuth.ts";
 import { formatExpiryCountdown, inspectJwt } from "../utils/jwt.ts";
 
 interface IdentityPanelProps {
@@ -9,8 +10,14 @@ interface IdentityPanelProps {
   health: HealthResponse | null;
   backendOnline: boolean | null;
   rateLimit: RateLimitSnapshot | null;
+  choreoConfig: ChoreoOidcConfig;
+  choreoSignedIn: boolean;
+  choreoBusy: boolean;
+  choreoError: string | null;
   onChangeDemoRole: (role: DemoRole) => void;
   onChangeBearerToken: (token: string) => void;
+  onChoreoSignIn: () => void;
+  onChoreoSignOut: () => void;
 }
 
 const DEMO_PROFILES: Record<
@@ -81,8 +88,14 @@ export function IdentityPanel({
   health,
   backendOnline,
   rateLimit,
+  choreoConfig,
+  choreoSignedIn,
+  choreoBusy,
+  choreoError,
   onChangeDemoRole,
-  onChangeBearerToken
+  onChangeBearerToken,
+  onChoreoSignIn,
+  onChoreoSignOut
 }: IdentityPanelProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [jwtTab, setJwtTab] = useState<"claims" | "header" | "payload">("claims");
@@ -229,6 +242,51 @@ export function IdentityPanel({
         </div>
       ) : (
         <div className="oidc-body">
+          <div className="choreo-sso-bar">
+            <div className="choreo-sso-info">
+              <span className="choreo-sso-title mono">CHOREO IAM · THUNDERID PKCE</span>
+              <span className="choreo-sso-sub mono">
+                {choreoSignedIn
+                  ? "LIVE ACCESS TOKEN LOADED"
+                  : choreoConfig.configured
+                    ? `ISSUER: ${choreoConfig.baseUrl.replace(/^https?:\/\//, "")}`
+                    : `MISSING: ${choreoConfig.missingVars.join(", ")}`}
+              </span>
+            </div>
+            <div className="choreo-sso-actions">
+              {choreoSignedIn ? (
+                <button
+                  type="button"
+                  className="btn-choreo-signout mono"
+                  disabled={choreoBusy}
+                  onClick={onChoreoSignOut}
+                >
+                  {choreoBusy ? "SIGNING OUT..." : "SIGN OUT"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-choreo-signin mono"
+                  disabled={!choreoConfig.configured || choreoBusy}
+                  onClick={onChoreoSignIn}
+                  title={
+                    choreoConfig.configured
+                      ? `Authenticate via Choreo IAM PKCE (${choreoConfig.clientId})`
+                      : `Configure ${choreoConfig.missingVars.join(" and ")} to enable Choreo IAM Sign-In`
+                  }
+                >
+                  {choreoBusy ? "REDIRECTING..." : "SIGN IN WITH CHOREO IAM"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {choreoError && (
+            <div className="alert-banner alert-danger" style={{ marginBottom: 8 }}>
+              <strong>CHOREO OIDC ERROR:</strong> {choreoError}
+            </div>
+          )}
+
           <div className="input-label-row">
             <label htmlFor="jwt-input" className="field-label">
               OIDC BEARER ACCESS TOKEN

@@ -19,6 +19,18 @@ export function gatewayLatencyMs(req: AuthedRequest): number {
 
 const VALID_ROLES = new Set<Role>(["viewer", "operator", "admin"]);
 
+const ALLOWED_JWT_ALGORITHMS = [
+  "RS256",
+  "RS384",
+  "RS512",
+  "ES256",
+  "ES384",
+  "ES512",
+  "PS256"
+];
+
+const JWT_CLOCK_TOLERANCE_SEC = 5;
+
 function normalizeRoleCandidate(raw: string): Role | null {
   const cleaned = raw.trim().toLowerCase();
   if (!cleaned) return null;
@@ -233,14 +245,21 @@ export function createAuthMiddleware(config: AppConfig, auditStore: AuditStore) 
     }
 
     try {
+      // 6-point OIDC JWT verification:
+      // 1) Remote JWKS signature, 2) explicit asymmetric algorithms only (blocks alg=none/HS*),
+      // 3) structural validity & non-empty sub, 4) exp/nbf with tight clock tolerance,
+      // 5) issuer (iss), 6) audience (aud = Choreo Client ID to prevent cross-app token reuse).
       const { payload } = await jwtVerify(token, jwks, {
+        algorithms: ALLOWED_JWT_ALGORITHMS,
+        clockTolerance: JWT_CLOCK_TOLERANCE_SEC,
         ...(config.oidcIssuer ? { issuer: config.oidcIssuer } : {}),
         ...(config.oidcAudience ? { audience: config.oidcAudience } : {})
       });
 
-      const sub = typeof payload.sub === "string" && payload.sub.trim()
-        ? payload.sub.trim()
-        : "unknown-subject";
+      const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";
+      if (!sub) {
+        throw new Error("JWT is missing a non-empty 'sub' claim");
+      }
 
       req.identity = {
         sub,
