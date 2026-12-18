@@ -51,6 +51,29 @@ const DEMO_PROFILES: Record<
   }
 };
 
+function createSampleJwt(): string {
+  const b64u = (obj: Record<string, unknown>) =>
+    btoa(JSON.stringify(obj))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+  const nowSec = Math.floor(Date.now() / 1000);
+  return [
+    b64u({ alg: "RS256", typ: "JWT", kid: "asgardeo-demo-key-01" }),
+    b64u({
+      sub: "ops-engineer@hyperii.io",
+      email: "ops-engineer@hyperii.io",
+      iss: "https://api.asgardeo.io/t/hyperii/oauth2/token",
+      aud: "agentgate-api",
+      groups: ["Application/operator"],
+      scope: "openid agent:read logs:read",
+      iat: nowSec,
+      exp: nowSec + 900
+    }),
+    "unsigned_sample_signature_fails_closed_at_jwks_gate"
+  ].join(".");
+}
+
 export function IdentityPanel({
   uiAuthMode,
   demoRole,
@@ -210,15 +233,25 @@ export function IdentityPanel({
             <label htmlFor="jwt-input" className="field-label">
               OIDC BEARER ACCESS TOKEN
             </label>
-            {bearerToken && (
+            <div className="jwt-input-actions">
               <button
                 type="button"
-                className="ghost-btn mono"
-                onClick={() => onChangeBearerToken("")}
+                className="ghost-btn-cyan mono"
+                onClick={() => onChangeBearerToken(createSampleJwt())}
+                title="Loads an unsigned Choreo IAM/Asgardeo-shaped JWT to inspect claims and verify fail-closed rejection"
               >
-                [CLEAR]
+                [LOAD SAMPLE JWT]
               </button>
-            )}
+              {bearerToken && (
+                <button
+                  type="button"
+                  className="ghost-btn mono"
+                  onClick={() => onChangeBearerToken("")}
+                >
+                  [CLEAR]
+                </button>
+              )}
+            </div>
           </div>
           <textarea
             id="jwt-input"

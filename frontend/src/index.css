@@ -1732,10 +1732,218 @@ button:disabled {
   color: var(--text-dim);
 }
 
+/* ---------- Interactive Polish, Auto-Tour, Toast & Smooth Animations ---------- */
+.hud-panel {
+  transition: border-color 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: hudReveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hud-panel:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.rail-left .hud-panel:nth-child(2) { animation-delay: 0.05s; }
+.rail-left .hud-panel:nth-child(3) { animation-delay: 0.1s; }
+.rail-center .hud-panel:nth-child(2) { animation-delay: 0.06s; }
+.rail-center .hud-panel:nth-child(4) { animation-delay: 0.12s; }
+.rail-right .hud-panel:nth-child(2) { animation-delay: 0.08s; }
+
+.globe-stage {
+  cursor: grab;
+  animation: hudReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.globe-stage.dragging {
+  cursor: grabbing;
+}
+
+.globe-scanline {
+  position: absolute;
+  inset: -40% 0 auto 0;
+  height: 36%;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(34, 211, 238, 0.055) 55%,
+    rgba(34, 211, 238, 0.14) 98%,
+    transparent
+  );
+  pointer-events: none;
+  z-index: 1;
+  animation: scanSweep 6.5s linear infinite;
+}
+
+.scenario-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.scenario-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.scenario-kicker {
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  color: var(--text-faint);
+}
+
+.btn-tour {
+  padding: 4px 10px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  border: 1px solid rgba(34, 211, 238, 0.55);
+  background: rgba(34, 211, 238, 0.09);
+  color: var(--cyan);
+  cursor: pointer;
+  transition: background 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+
+.btn-tour:hover:not(:disabled) {
+  background: rgba(34, 211, 238, 0.2);
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.28);
+}
+
+.btn-tour.tour-active {
+  border-color: var(--deny);
+  background: rgba(244, 63, 94, 0.16);
+  color: #fecdd3;
+  animation: pulse 1.3s ease-in-out infinite;
+}
+
+.scenario-btn {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease,
+    background 0.22s ease,
+    box-shadow 0.24s ease;
+}
+
+.scenario-btn:hover:not(:disabled) {
+  box-shadow: 0 10px 24px -16px var(--sc-accent, var(--cyan));
+}
+
+.scenario-btn.sc-running {
+  border-color: var(--sc-accent, var(--cyan));
+  background: var(--surface-3);
+  box-shadow: 0 0 18px -4px var(--sc-accent, var(--cyan));
+}
+
+.policy-tile {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.policy-tile:hover {
+  transform: translateX(2px);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.role-card {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.role-card:hover {
+  transform: translateY(-1px);
+}
+
+.jwt-input-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ghost-btn-cyan {
+  background: transparent;
+  border: none;
+  color: var(--cyan);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.ghost-btn-cyan:hover {
+  text-decoration: underline;
+}
+
+.curl-pre {
+  color: #a5f3fc;
+}
+
+.audit-row:first-child {
+  animation: rowFlash 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.audit-detail-row {
+  animation: hudReveal 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hud-toast {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 14px;
+  background: rgba(6, 8, 14, 0.96);
+  border: 1px solid var(--cyan);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75), 0 0 20px rgba(34, 211, 238, 0.2);
+  color: var(--text);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  animation: toastSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* ---------- Animations ---------- */
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
+}
+
+@keyframes hudReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scanSweep {
+  0% { transform: translateY(0%); }
+  100% { transform: translateY(390%); }
+}
+
+@keyframes rowFlash {
+  0% { background: rgba(34, 211, 238, 0.16); }
+  100% { background: transparent; }
+}
+
+@keyframes toastSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

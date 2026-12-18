@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AuditConsole } from "./components/AuditConsole.tsx";
 import { DecisionMatrix } from "./components/DecisionMatrix.tsx";
 import { DemoScenarios } from "./components/DemoScenarios.tsx";
@@ -165,6 +165,31 @@ export default function App() {
   const [history, setHistory] = useState<ExecutionTrace[]>([]);
   const [rateLimit, setRateLimit] = useState<RateLimitSnapshot | null>(null);
   const [auditResult, setAuditResult] = useState<AuditFetchResult>(EMPTY_AUDIT);
+  const [tourRunning, setTourRunning] = useState(false);
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const tourCancelRef = useRef(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const notify = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      tourCancelRef.current = true;
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const credentials: CallerCredentials = { mode: uiAuthMode, demoRole, bearerToken };
   const hasCredentials = hasAuthHeaders(credentials);
@@ -351,7 +376,7 @@ export default function App() {
     );
   }
 
-  function handleScenario(id: ScenarioId) {
+  async function handleScenario(id: ScenarioId) {
     const serverIsDemo = health?.authMode !== "oidc";
     const persona = (role: DemoRole): CallerCredentials =>
       serverIsDemo ? { mode: "demo", demoRole: role, bearerToken } : credentials;
@@ -370,7 +395,7 @@ export default function App() {
         setPrompt("Revoke auth-gateway API key");
         setRequestedTool("revoke_api_key");
         setTargetService("auth-gateway");
-        void runExecute(
+        await runExecute(
           anon,
           { prompt: "Revoke auth-gateway API key", requestedTool: "revoke_api_key", targetService: "auth-gateway" },
           "ZERO-TRUST 401"
@@ -382,7 +407,7 @@ export default function App() {
         setPrompt("Revoke auth-gateway API key");
         setRequestedTool("revoke_api_key");
         setTargetService("auth-gateway");
-        void runExecute(
+        await runExecute(
           persona("viewer"),
           { prompt: "Revoke auth-gateway API key", requestedTool: "revoke_api_key", targetService: "auth-gateway" },
           "PRIVESC BLOCK 403"
@@ -393,7 +418,7 @@ export default function App() {
         setPrompt("Revoke auth-gateway API key");
         setRequestedTool("revoke_api_key");
         setTargetService("auth-gateway");
-        void runExecute(
+        await runExecute(
           persona("admin"),
           { prompt: "Revoke auth-gateway API key", requestedTool: "revoke_api_key", targetService: "auth-gateway" },
           "ADMIN EXEC 200"
@@ -405,11 +430,57 @@ export default function App() {
         setRequestedTool("get_service_health");
         setTargetService("edge-proxy");
         const max = health?.rateLimit.max ?? 10;
-        void runBurst(persona("operator"), max + 2, "QUOTA BURST 429");
+        await runBurst(persona("operator"), max + 2, "QUOTA BURST 429");
         break;
       }
     }
   }
+
+  async function handleToggleTour() {
+    if (tourRunning) {
+      tourCancelRef.current = true;
+      setTourRunning(false);
+      setTourStep(null);
+      notify("Auto-tour stopped");
+      return;
+    }
+
+    const sequence: ScenarioId[] = [
+      "zero-trust-401",
+      "privesc-403",
+      "authorized-200",
+      "quota-429"
+    ];
+    tourCancelRef.current = false;
+    setTourRunning(true);
+    notify("Started 4-stage Zero-Trust lifecycle tour");
+
+    try {
+      for (let i = 0; i < sequence.length; i++) {
+        if (tourCancelRef.current) break;
+        setTourStep(i + 1);
+        await handleScenario(sequence[i]);
+        if (i < sequence.length - 1 && !tourCancelRef.current) {
+          await new Promise<void>((resolve) => window.setTimeout(resolve, 1100));
+        }
+      }
+      if (!tourCancelRef.current) {
+        notify("Completed full 4-stage Zero-Trust lifecycle tour");
+      }
+    } finally {
+      setTourRunning(false);
+      setTourStep(null);
+    }
+  }
+
+  const curlBody = JSON.stringify(currentPayload());
+  const curlAuthLine =
+    uiAuthMode === "oidc"
+      ? `  -H "Authorization: Bearer ${bearerToken.trim() ? "<REDACTED_JWT>" : "$ACCESS_TOKEN"}" \\\n`
+      : demoRole !== "none"
+        ? `  -H "X-Demo-Role: ${demoRole}" \\\n`
+        : "";
+  const curlCommand = `curl -i -X POST "${API_BASE}/api/v1/agent/execute" \\\n  -H "Content-Type: application/json" \\\n${curlAuthLine}  -d '${curlBody}'`;
 
   const countStatus = (code: number) => history.filter((t) => t.statusCode === code).length;
   const localAvgLatencyMs =
@@ -506,7 +577,13 @@ export default function App() {
               backendOnline={backendOnline}
             />
             <PipelineVisualizer trace={trace} loading={loading} />
-            <DemoScenarios loading={loading} onRunScenario={handleScenario} />
+            <DemoScenarios
+              loading={loading}
+              tourRunning={tourRunning}
+              tourStep={tourStep}
+              onRunScenario={(id) => void handleScenario(id)}
+              onToggleTour={() => void handleToggleTour()}
+            />
             <RequestWorkbench
               prompt={prompt}
               requestedTool={requestedTool}
@@ -541,7 +618,7 @@ export default function App() {
               onChangeDemoRole={setDemoRole}
               onChangeBearerToken={setBearerToken}
             />
-            <PayloadInspector trace={trace} />
+            <PayloadInspector trace={trace} curlCommand={curlCommand} onNotify={notify} />
           </div>
         </main>
 
@@ -551,7 +628,15 @@ export default function App() {
           auditScope={auditView.scope}
           auditNotice={auditView.notice}
           onRefresh={() => void refreshAudit(credentials)}
+          onNotify={notify}
         />
+
+        {toast && (
+          <div className="hud-toast mono" role="status" aria-live="polite">
+            <span className="sq sq-cyan" />
+            <span>{toast}</span>
+          </div>
+        )}
 
         {/* Bottom Global HUD Telemetry Strip */}
         <footer className="hud-footer mono">

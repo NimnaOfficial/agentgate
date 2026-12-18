@@ -53,7 +53,13 @@ export function RequestWorkbench({
           rows={2}
           value={prompt}
           onChange={(e) => onChangePrompt(e.target.value)}
-          placeholder="Check edge-proxy service health · Fetch billing-api incident logs · Revoke auth-gateway API key"
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !loading) {
+              e.preventDefault();
+              onExecute();
+            }
+          }}
+          placeholder="Check edge-proxy service health · Fetch billing-api incident logs · Revoke auth-gateway API key (Ctrl+Enter to execute)"
         />
       </div>
 

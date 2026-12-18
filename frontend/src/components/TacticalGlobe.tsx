@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AuditEvent, ExecutionTrace } from "../types.ts";
 
 interface TacticalGlobeProps {
@@ -42,7 +42,7 @@ function latLonToVec(latDeg: number, lonDeg: number) {
   };
 }
 
-function buildDotMatrix(count = 1650): SpherePoint[] {
+function buildDotMatrix(count = 1750): SpherePoint[] {
   const pts: SpherePoint[] = [];
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < count; i++) {
@@ -52,7 +52,6 @@ function buildDotMatrix(count = 1650): SpherePoint[] {
     const x = Math.cos(theta) * radiusAtY;
     const z = Math.sin(theta) * radiusAtY;
 
-    // Multi-frequency sculptural landmass mask (inspired by DataV monochrome dot-matrix globe)
     const land =
       Math.sin(x * 3.1 + 0.4) * Math.cos(y * 2.8 - 0.3) +
       Math.sin(z * 3.7 - y * 2.2) * 0.62 +
@@ -98,6 +97,18 @@ export function TacticalGlobe({
   });
   const loadingRef = useRef(loading);
 
+  // Interactive drag-to-orbit physics with smooth inertial damping
+  const dragRef = useRef({
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+    velY: 0,
+    velX: 0,
+    angleY: 0.18,
+    tiltX: 0.22
+  });
+  const [isDragging, setIsDragging] = useState(false);
+
   useEffect(() => {
     loadingRef.current = loading;
     redrawRef.current?.();
@@ -124,7 +135,6 @@ export function TacticalGlobe({
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     let rafId = 0;
-    let angle = 0.18;
     let width = 560;
     let height = 354;
 
@@ -144,35 +154,40 @@ export function TacticalGlobe({
       if (width <= 0 || height <= 0) return;
       ctx.clearRect(0, 0, width, height);
 
+      const state = dragRef.current;
+      const angle = state.angleY;
+      const tilt = state.tiltX;
+
       const cx = width * 0.5;
       const cy = height * 0.52;
       const radius = Math.min(width, height) * 0.4;
-      const tilt = 0.22;
 
       const pulseAge = now - pulseRef.current.startedAt;
-      const pulseActive = pulseRef.current.startedAt > 0 && pulseAge < 5000;
-      const pulseProgress = pulseActive ? Math.min(1, Math.max(0.18, pulseAge / 1300)) : 0.65;
+      const pulseActive = pulseRef.current.startedAt > 0 && pulseAge < 5200;
+      const rawProgress = pulseActive ? Math.min(1, Math.max(0.05, pulseAge / 1200)) : 0.65;
+      // Smooth cubic ease-out for packet & shockwave progression
+      const pulseProgress = 1 - Math.pow(1 - rawProgress, 3);
       const activeColor = statusColor(pulseActive ? pulseRef.current.code : null);
 
-      // 1. Deep 3D obsidian sphere body + subtle silver rim halo
+      // 1. Deep 3D obsidian sphere body + rim atmosphere
       const rimGrad = ctx.createRadialGradient(
         cx - radius * 0.24,
         cy - radius * 0.24,
-        radius * 0.15,
+        radius * 0.14,
         cx,
         cy,
-        radius * 1.06
+        radius * 1.07
       );
-      rimGrad.addColorStop(0, "rgba(38, 44, 62, 0.36)");
-      rimGrad.addColorStop(0.58, "rgba(10, 12, 18, 0.84)");
-      rimGrad.addColorStop(0.94, "rgba(180, 198, 224, 0.16)");
+      rimGrad.addColorStop(0, "rgba(42, 50, 72, 0.4)");
+      rimGrad.addColorStop(0.56, "rgba(9, 11, 18, 0.86)");
+      rimGrad.addColorStop(0.92, "rgba(186, 210, 238, 0.18)");
       rimGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = rimGrad;
       ctx.beginPath();
-      ctx.arc(cx, cy, radius * 1.05, 0, Math.PI * 2);
+      ctx.arc(cx, cy, radius * 1.06, 0, Math.PI * 2);
       ctx.fill();
 
-      // 2. Outer calibrated aerospace compass ring + degree ticks
+      // 2. Calibrated aerospace compass ring + subtle sweep sector
       ctx.save();
       ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
       ctx.lineWidth = 1;
@@ -185,27 +200,47 @@ export function TacticalGlobe({
         const inner = radius * (deg % 45 === 0 ? 1.04 : 1.055);
         const outer = radius * 1.085;
         ctx.strokeStyle =
-          deg % 90 === 0 ? "rgba(34, 211, 238, 0.55)" : "rgba(255, 255, 255, 0.16)";
+          deg % 90 === 0 ? "rgba(34, 211, 238, 0.58)" : "rgba(255, 255, 255, 0.16)";
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(rad) * inner, cy + Math.sin(rad) * inner);
         ctx.lineTo(cx + Math.cos(rad) * outer, cy + Math.sin(rad) * outer);
         ctx.stroke();
       }
 
+      // Rotating radar arc
+      const sweepStart = (now * 0.00055) % (Math.PI * 2);
+      ctx.strokeStyle = pulseActive ? `${activeColor}88` : "rgba(34, 211, 238, 0.34)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 1.13, sweepStart, sweepStart + Math.PI * 0.42);
+      ctx.stroke();
+
       // Dashed outer telemetry orbit ring
       ctx.setLineDash([2, 5]);
       ctx.strokeStyle = loadingRef.current
         ? "rgba(34, 211, 238, 0.65)"
-        : pulseActive
-          ? `${activeColor}aa`
-          : "rgba(255, 255, 255, 0.18)";
+        : "rgba(255, 255, 255, 0.16)";
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(cx, cy, radius * 1.13, -angle * 0.5, -angle * 0.5 + Math.PI * 1.72);
+      ctx.arc(cx, cy, radius * 1.13, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
 
-      // 3. Crisp latitude & longitude wireframe graticule
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+      // 3. Expanding verdict shockwave ring on live decisions
+      if (pulseActive && pulseAge < 1500) {
+        const waveAlpha = Math.max(0, 1 - pulseAge / 1500) * 0.65;
+        ctx.save();
+        ctx.strokeStyle = activeColor;
+        ctx.globalAlpha = waveAlpha;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * (0.98 + pulseProgress * 0.22), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 4. Crisp latitude & longitude wireframe graticule
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.11)";
       ctx.lineWidth = 0.75;
       for (let lat = -60; lat <= 60; lat += 30) {
         const latRad = (lat * Math.PI) / 180;
@@ -260,7 +295,7 @@ export function TacticalGlobe({
         ctx.stroke();
       }
 
-      // 4. Sculptural dot-matrix globe + glowing amber/gold DataV telemetry cluster
+      // 5. Sculptural dot-matrix surface + glowing DataV telemetry cluster
       for (const pt of DOT_MATRIX) {
         const p1 = rotateY(pt.x, pt.y, pt.z, angle);
         const p = rotateX(p1.x, p1.y, p1.z, tilt);
@@ -277,13 +312,10 @@ export function TacticalGlobe({
               ? `rgba(244, 63, 94, ${(0.55 + depth * 0.45).toFixed(2)})`
               : pulseActive && pulseRef.current.code === 429
                 ? `rgba(168, 85, 247, ${(0.55 + depth * 0.45).toFixed(2)})`
-                : pulseActive && pulseRef.current.code === 200
-                  ? `rgba(251, 191, 36, ${(0.55 + depth * 0.45).toFixed(2)})`
-                  : `rgba(245, 158, 11, ${(0.52 + depth * 0.48).toFixed(2)})`;
+                : `rgba(251, 191, 36, ${(0.55 + depth * 0.45).toFixed(2)})`;
           ctx.fillStyle = hotColor;
           ctx.fillRect(sx - dotSize * 0.7, sy - dotSize * 0.7, dotSize * 1.5, dotSize * 1.5);
 
-          // Tiny vertical micro-bars radiating out of the hotspot cluster (signature DataV aesthetic!)
           if (pt.density > 0.72) {
             const barLen = 6 + pt.density * 14;
             const dx = sx - cx;
@@ -303,7 +335,7 @@ export function TacticalGlobe({
         }
       }
 
-      // 5. Project governed service nodes + animated orbital policy arcs
+      // 6. Governed service nodes + animated orbital arcs
       const projectedNodes = SERVICE_NODES.map((node) => {
         const v = latLonToVec(node.lat, node.lon);
         const p1 = rotateY(v.x, v.y, v.z, angle * 0.35);
@@ -334,26 +366,27 @@ export function TacticalGlobe({
 
         ctx.save();
         ctx.strokeStyle = arcColor;
-        ctx.lineWidth = isTargeted ? 2 : 1.1;
+        ctx.lineWidth = isTargeted ? 2.1 : 1.1;
         if (!isTargeted) ctx.setLineDash([3, 4]);
         ctx.beginPath();
         ctx.moveTo(idpNode.sx, idpNode.sy);
         ctx.quadraticCurveTo(mx, my, target.sx, target.sy);
         ctx.stroke();
 
-        // Moving telemetry packet along the arc
-        const t = isTargeted ? pulseProgress : ((now * 0.0003 + i * 0.33) % 1);
+        const t = isTargeted ? pulseProgress : ((now * 0.00032 + i * 0.33) % 1);
         const inv = 1 - t;
         const px = inv * inv * idpNode.sx + 2 * inv * t * mx + t * t * target.sx;
         const py = inv * inv * idpNode.sy + 2 * inv * t * my + t * t * target.sy;
         ctx.fillStyle = isTargeted ? activeColor : "#f8fafc";
+        ctx.shadowColor = isTargeted ? activeColor : "#22d3ee";
+        ctx.shadowBlur = isTargeted ? 10 : 4;
         ctx.beginPath();
-        ctx.arc(px, py, isTargeted ? 3.5 : 2.1, 0, Math.PI * 2);
+        ctx.arc(px, py, isTargeted ? 3.6 : 2.1, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
-      // 6. Signature DataV laser spike projecting outward from active target service
+      // 7. Signature verdict laser spike projecting outward from target service
       const targetNode =
         projectedNodes.find((n) => n.id === pulseRef.current.targetService) ??
         projectedNodes[3];
@@ -372,7 +405,7 @@ export function TacticalGlobe({
         ctx.strokeStyle = spikeColor;
         ctx.lineWidth = pulseActive ? 2.2 : 1.5;
         ctx.shadowColor = spikeColor;
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = 12;
         ctx.beginPath();
         ctx.moveTo(targetNode.sx, targetNode.sy);
         ctx.lineTo(ex, ey);
@@ -385,7 +418,7 @@ export function TacticalGlobe({
         ctx.restore();
       }
 
-      // 7. Service beacons & crisp monospace callouts
+      // 8. Service beacons & crisp HUD callouts
       for (const node of projectedNodes) {
         const isTargeted =
           pulseActive && pulseRef.current.targetService === node.id;
@@ -413,16 +446,16 @@ export function TacticalGlobe({
 
         ctx.font = "700 9.5px 'JetBrains Mono', ui-monospace, monospace";
         const textW = ctx.measureText(node.label).width;
-        ctx.fillStyle = "rgba(2, 2, 4, 0.72)";
+        ctx.fillStyle = "rgba(2, 2, 4, 0.76)";
         ctx.fillRect(node.sx + 7, node.sy - 7, textW + 6, 13);
         ctx.fillStyle = "#f8fafc";
         ctx.fillText(node.label, node.sx + 10, node.sy + 3);
       }
 
-      // 8. Amber perimeter lockdown ring on HTTP 401
+      // 9. Amber perimeter lockdown ring on HTTP 401
       if (pulseActive && pulseRef.current.code === 401) {
         ctx.save();
-        ctx.strokeStyle = "rgba(245, 158, 11, 0.85)";
+        ctx.strokeStyle = "rgba(245, 158, 11, 0.88)";
         ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.arc(cx, cy, radius * 1.07, 0, Math.PI * 2);
@@ -450,9 +483,15 @@ export function TacticalGlobe({
     ro.observe(canvas);
 
     const tick = (now: number) => {
+      const state = dragRef.current;
+      if (!state.dragging) {
+        state.angleY += state.velY + (loadingRef.current ? 0.011 : 0.0026);
+        state.tiltX = Math.max(-0.55, Math.min(0.65, state.tiltX + state.velX));
+        state.velY *= 0.92;
+        state.velX *= 0.9;
+      }
       drawFrame(now);
       if (!prefersReduced) {
-        angle += loadingRef.current ? 0.012 : 0.0028;
         rafId = window.requestAnimationFrame(tick);
       }
     };
@@ -468,6 +507,38 @@ export function TacticalGlobe({
     };
   }, []);
 
+  function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+    dragRef.current.dragging = true;
+    dragRef.current.lastX = e.clientX;
+    dragRef.current.lastY = e.clientY;
+    dragRef.current.velX = 0;
+    dragRef.current.velY = 0;
+    setIsDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+    const state = dragRef.current;
+    if (!state.dragging) return;
+    const dx = e.clientX - state.lastX;
+    const dy = e.clientY - state.lastY;
+    state.lastX = e.clientX;
+    state.lastY = e.clientY;
+    state.velY = dx * 0.0065;
+    state.velX = dy * 0.0045;
+    state.angleY += state.velY;
+    state.tiltX = Math.max(-0.55, Math.min(0.65, state.tiltX + state.velX));
+    redrawRef.current?.();
+  }
+
+  function handlePointerUp(e: React.PointerEvent<HTMLCanvasElement>) {
+    dragRef.current.dragging = false;
+    setIsDragging(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  }
+
   const latestEvent = events[0];
   const lastStatus = trace?.statusCode ?? latestEvent?.statusCode ?? null;
   const lastTool = trace?.tool ?? latestEvent?.tool ?? "STANDBY";
@@ -475,7 +546,12 @@ export function TacticalGlobe({
   const lastReq = trace?.requestId ?? latestEvent?.requestId ?? "—";
 
   return (
-    <div className="globe-stage" aria-label="AgentGate Orbital Zero-Trust Policy Core">
+    <div
+      className={`globe-stage ${isDragging ? "dragging" : ""}`}
+      aria-label="AgentGate Orbital Zero-Trust Policy Core"
+    >
+      <div className="globe-scanline" aria-hidden="true" />
+
       <div className="globe-hud-tl mono">
         <div className="hud-stream-line">
           <span className="hud-tag">&lt;AG_CORE//v1.0&gt;</span>{" "}
@@ -519,12 +595,20 @@ export function TacticalGlobe({
         </strong>
       </div>
 
-      <canvas ref={canvasRef} className="globe-canvas" />
+      <canvas
+        ref={canvasRef}
+        className="globe-canvas"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        title="Drag to orbit the 3D Zero-Trust Policy Core"
+      />
 
       <div className="globe-hud-bl mono">
         <span>ORBITAL POLICY BOUNDARY</span>
         <span className="hud-sep">|</span>
-        <span>3 GOVERNED SERVICES</span>
+        <span>DRAG TO ORBIT</span>
         <span className="hud-sep">|</span>
         <span>JWKS + RBAC + QUOTA</span>
       </div>

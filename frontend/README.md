@@ -3,26 +3,15 @@
 React 19 + Vite + TypeScript Tactical Security Operations Console for the AgentGate
 policy-gated AI agent & identity gateway.
 
-## Architecture & Visual Design
+## Features
 
-Built as a high-density, aerospace-inspired monochrome tactical HUD (`#020204` blueprint
-grid, 1px hairline chrome, corner L-brackets, calibration rulers, and surgical semantic
-telemetry spikes in cyan, emerald, amber, crimson, and violet):
-
-- **Orbital Zero-Trust Policy Core**: Interactive HTML5 `<canvas>` 3D dot-matrix sphere
-  plotting `CHOREO IAM`, `EDGE-PROXY`, `BILLING-API`, and `AUTH-GATEWAY` with live
-  orbital arcs, amber telemetry clusters, and laser verdict spikes reacting to every request
-- **Live Telemetry KPI Strip & Quota Gauge**: Real-time evaluations, allow rate %,
-  401/403/429 counters, average latency (`ms`), and sliding-window quota progress bar
-- **6-Stage Execution Pipeline Trace**: Highlights the exact stage (`IDENTITY → AUTH GATE → QUOTA → POLICY → EXECUTE → AUDIT LOG`) where a call passed or halted
-- **One-Click Security Lifecycle Scenarios**: Instant triggers for Zero-Trust (`401`),
-  PrivEsc Block (`403`), Admin Execute (`200`), and Quota Burst (`429`)
-- **Caller Identity Dossier & OIDC JWT Inspector**: Early-warning posture beacons, local
-  role simulator (`Anonymous` / `Viewer` / `Operator` / `Admin`), and full OIDC Bearer JWT
-  decoder (Header, Payload, Claims, roles/scopes pills, and live ticking expiry countdown)
-- **Live Policy Registry (`[A]`), Latency Waveform (`[B]`), Decision Telemetry (`[C]`), & Decision Density Matrix (`[E]`)**: All hydrated live from `/api/v1/policies`, `/api/v1/agent/execute`, and `/api/v1/audit`
-- **Identity-Scoped Forensic Audit Log (`[F]`)**: Status filter pills, search, expandable
-  forensic details (`auditId`, `requestId`, `authSource`, ISO timestamp), and Copy/Export JSON
+- **Interactive 3D Orbital Policy Core** (`TacticalGlobe.tsx`): 1,750-dot Fibonacci dot-matrix `<canvas>` sphere with drag-to-orbit inertia, holographic scanline sweep, calibrated compass ticks, glowing telemetry clusters, live plotted nodes (`CHOREO IAM`, `EDGE-PROXY`, `BILLING-API`, `AUTH-GATEWAY`), orbital arcs, and verdict-reactive shockwaves & laser spikes
+- **Live Telemetry KPI Strip & Ticking Quota Gauge** (`KpiBar.tsx`): Real-time evaluations, allow rate %, `401`/`403`/`429` counters, average latency (`ms`), and sliding-window Subject Quota progress bar with live reset countdown
+- **6-Stage Execution Pipeline Trace** (`PipelineVisualizer.tsx`): Highlights the exact stage (`IDENTITY → AUTH GATE → QUOTA → POLICY → EXECUTE → AUDIT LOG`) where each request succeeded or halted
+- **One-Click Scenarios & 4-Stage Auto-Tour** (`DemoScenarios.tsx`): Trigger *Zero-Trust Gate (`401`)*, *PrivEsc Block (`403`)*, *Admin Execute (`200`)*, and *Quota Burst (`429`)* individually or play all four sequentially via **`▶ RUN FULL TOUR`**
+- **Caller Identity Dossier & Full OIDC JWT Inspector** (`IdentityPanel.tsx`): Dual early-warning beacons (`AUTH GATE` / `QUOTA GUARD`), local role simulator (`Anonymous` / `Viewer` / `Operator` / `Admin`), and OIDC Bearer JWT mode with `[LOAD SAMPLE JWT]`, decoded Header & Payload tabs, role/scope claim pills, and live ticking expiry countdown
+- **Live Policy Registry (`[A]`), Latency Waveform (`[B]`), Decision Telemetry (`[C]`), & Decision Density Matrix (`[E]`)**: Hydrated live from `/api/v1/policies`, `/api/v1/agent/execute`, and `/api/v1/audit`—including a live auto-generated **`CURL`** command tab and `Ctrl+Enter` execution shortcut
+- **Identity-Scoped Forensic Audit Log (`[F]`)**: Status filter pills, search, expandable forensic drawer (`auditId`, `requestId`, `authSource`, ISO timestamp), Refresh, Copy JSON, Export JSON, and tactical toast notifications
 
 ## Run
 

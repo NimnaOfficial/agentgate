@@ -4,19 +4,23 @@ import { statusBadgeClass } from "../utils/status.ts";
 
 interface PayloadInspectorProps {
   trace: ExecutionTrace | null;
+  curlCommand: string;
+  onNotify: (msg: string) => void;
 }
 
-export function PayloadInspector({ trace }: PayloadInspectorProps) {
+export function PayloadInspector({ trace, curlCommand, onNotify }: PayloadInspectorProps) {
   const [copied, setCopied] = useState(false);
-  const [tab, setTab] = useState<"json" | "headers">("json");
+  const [tab, setTab] = useState<"json" | "headers" | "curl">("json");
 
   const formattedJson = trace ? JSON.stringify(trace.body, null, 2) : null;
+  const copySource = tab === "curl" ? curlCommand : formattedJson;
 
   async function handleCopy() {
-    if (!formattedJson) return;
+    if (!copySource) return;
     try {
-      await navigator.clipboard.writeText(formattedJson);
+      await navigator.clipboard.writeText(copySource);
       setCopied(true);
+      onNotify(tab === "curl" ? "cURL snippet copied to clipboard" : "Decision JSON copied to clipboard");
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       // Clipboard blocked in non-secure context
@@ -30,7 +34,7 @@ export function PayloadInspector({ trace }: PayloadInspectorProps) {
           <span className="sec-index">C</span>
           <div>
             <h2>DECISION TELEMETRY</h2>
-            <span className="panel-sub">VERDICT PAYLOAD &amp; HTTP HEADERS</span>
+            <span className="panel-sub">VERDICT PAYLOAD · HEADERS · LIVE CURL</span>
           </div>
         </div>
         <div className="inspector-actions">
@@ -42,7 +46,7 @@ export function PayloadInspector({ trace }: PayloadInspectorProps) {
           <button
             type="button"
             className="btn-compact mono"
-            disabled={!formattedJson}
+            disabled={!copySource}
             onClick={handleCopy}
           >
             {copied ? "COPIED" : "COPY"}
@@ -66,6 +70,13 @@ export function PayloadInspector({ trace }: PayloadInspectorProps) {
           >
             HEADERS
           </button>
+          <button
+            type="button"
+            className={tab === "curl" ? "mini-tab active" : "mini-tab"}
+            onClick={() => setTab("curl")}
+          >
+            CURL
+          </button>
         </div>
         {trace && (
           <span className="mono metric-tag">
@@ -74,12 +85,14 @@ export function PayloadInspector({ trace }: PayloadInspectorProps) {
         )}
       </div>
 
-      {tab === "json" ? (
+      {tab === "json" && (
         <pre className="code-block response-pre">
           {formattedJson ??
-            "// Awaiting execution...\n// Trigger any one-click scenario or execute a tool request to inspect the live gateway response."}
+            "// Awaiting execution...\n// Trigger any one-click scenario, run the Auto-Tour, or press Ctrl+Enter in the Command Deck."}
         </pre>
-      ) : (
+      )}
+
+      {tab === "headers" && (
         <div className="headers-table mono">
           <div className="claims-row">
             <span className="claims-key">HTTP STATUS</span>
@@ -110,6 +123,10 @@ export function PayloadInspector({ trace }: PayloadInspectorProps) {
             </span>
           </div>
         </div>
+      )}
+
+      {tab === "curl" && (
+        <pre className="code-block response-pre curl-pre">{curlCommand}</pre>
       )}
     </section>
   );

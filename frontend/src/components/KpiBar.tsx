@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { AuditEvent, HealthResponse, RateLimitSnapshot } from "../types.ts";
 
 interface KpiBarProps {
@@ -45,8 +46,19 @@ export function KpiBar({
       ) / 100
     : localAvgLatencyMs;
 
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
+
+  useEffect(() => {
+    if (!rateLimit?.resetEpochSec) return;
+    const id = window.setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
+    return () => window.clearInterval(id);
+  }, [rateLimit?.resetEpochSec]);
+
   const limit = rateLimit?.limit ?? health?.rateLimit.max ?? 10;
-  const remaining = rateLimit?.remaining ?? limit;
+  const resetRemainingSec =
+    rateLimit?.resetEpochSec ? Math.max(0, rateLimit.resetEpochSec - nowSec) : null;
+  const remaining =
+    resetRemainingSec === 0 ? limit : (rateLimit?.remaining ?? limit);
   const pct = Math.max(0, Math.min(100, Math.round((remaining / Math.max(1, limit)) * 100)));
   const quotaTone = pct === 0 ? "danger" : pct <= 30 ? "warn" : "ok";
 
@@ -109,8 +121,10 @@ export function KpiBar({
           <div className={`quota-fill quota-${quotaTone}`} style={{ width: `${pct}%` }} />
         </div>
         <span className="kpi-sub">
-          {rateLimit?.retryAfterSec
-            ? `Retry-After ${rateLimit.retryAfterSec}s`
+          {resetRemainingSec !== null && resetRemainingSec > 0
+            ? remaining === 0
+              ? `Throttled · resets in ${resetRemainingSec}s`
+              : `Window resets in ${resetRemainingSec}s`
             : `${Math.round((health?.rateLimit.windowMs ?? 60_000) / 1000)}s sliding window`}
         </span>
       </div>

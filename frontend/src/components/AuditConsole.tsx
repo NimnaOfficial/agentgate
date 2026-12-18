@@ -7,6 +7,7 @@ interface AuditConsoleProps {
   auditScope: "organization" | "self" | "unauthenticated" | null;
   auditNotice: string | null;
   onRefresh: () => void;
+  onNotify: (msg: string) => void;
 }
 
 type StatusFilter = "ALL" | "200" | "401" | "403" | "429";
@@ -15,7 +16,8 @@ export function AuditConsole({
   events,
   auditScope,
   auditNotice,
-  onRefresh
+  onRefresh,
+  onNotify
 }: AuditConsoleProps) {
   const [filter, setFilter] = useState<StatusFilter>("ALL");
   const [search, setSearch] = useState("");
@@ -45,6 +47,7 @@ export function AuditConsole({
     try {
       await navigator.clipboard.writeText(JSON.stringify(filtered, null, 2));
       setCopied(true);
+      onNotify(`Copied ${filtered.length} audit event${filtered.length === 1 ? "" : "s"} as JSON`);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       // ignore clipboard errors
@@ -61,6 +64,7 @@ export function AuditConsole({
     a.download = `agentgate-audit-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    onNotify(`Exported ${filtered.length} audit event${filtered.length === 1 ? "" : "s"}`);
   }
 
   return (
