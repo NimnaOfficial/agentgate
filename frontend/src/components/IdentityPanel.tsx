@@ -99,8 +99,10 @@ export function IdentityPanel({
 }: IdentityPanelProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [jwtTab, setJwtTab] = useState<"claims" | "header" | "payload">("claims");
+  const [revealToken, setRevealToken] = useState(false);
 
   const decoded = uiAuthMode === "oidc" ? inspectJwt(bearerToken) : null;
+  const shouldMaskToken = choreoSignedIn && !revealToken && bearerToken.trim().length > 0;
 
   useEffect(() => {
     if (!decoded?.validFormat || decoded.exp === null) return;
@@ -292,33 +294,54 @@ export function IdentityPanel({
               OIDC BEARER ACCESS TOKEN
             </label>
             <div className="jwt-input-actions">
-              <button
-                type="button"
-                className="ghost-btn-cyan mono"
-                onClick={() => onChangeBearerToken(createSampleJwt())}
-                title="Loads an unsigned Choreo IAM/Asgardeo-shaped JWT to inspect claims and verify fail-closed rejection"
-              >
-                [LOAD SAMPLE JWT]
-              </button>
+              {choreoSignedIn && bearerToken && (
+                <button
+                  type="button"
+                  className="ghost-btn-cyan mono"
+                  onClick={() => setRevealToken((prev) => !prev)}
+                  title="Mask raw JWT during screen recordings while keeping decoded claims visible"
+                >
+                  {revealToken ? "[MASK TOKEN]" : "[REVEAL TOKEN]"}
+                </button>
+              )}
+              {!choreoSignedIn && (
+                <button
+                  type="button"
+                  className="ghost-btn-cyan mono"
+                  onClick={() => onChangeBearerToken(createSampleJwt())}
+                  title="Loads an unsigned Choreo IAM/Asgardeo-shaped JWT to inspect claims and verify fail-closed rejection"
+                >
+                  [LOAD SAMPLE JWT]
+                </button>
+              )}
               {bearerToken && (
                 <button
                   type="button"
                   className="ghost-btn mono"
-                  onClick={() => onChangeBearerToken("")}
+                  onClick={() => {
+                    setRevealToken(false);
+                    onChangeBearerToken("");
+                  }}
                 >
                   [CLEAR]
                 </button>
               )}
             </div>
           </div>
-          <textarea
-            id="jwt-input"
-            rows={3}
-            value={bearerToken}
-            onChange={(e) => onChangeBearerToken(e.target.value)}
-            placeholder="Paste RS256 access JWT issued by Choreo IAM / Asgardeo (eyJhbGciOiJSUzI1NiIs...)"
-            spellCheck={false}
-          />
+          {shouldMaskToken ? (
+            <div className="masked-token-box mono" aria-label="Masked Bearer JWT">
+              <span>{bearerToken.slice(0, 18)}•••••••••••••••••••••••••••• [MASKED FOR SCREEN SAFETY]</span>
+            </div>
+          ) : (
+            <textarea
+              id="jwt-input"
+              rows={3}
+              value={bearerToken}
+              onChange={(e) => onChangeBearerToken(e.target.value)}
+              placeholder="Paste RS256 access JWT issued by Choreo IAM / Asgardeo (eyJhbGciOiJSUzI1NiIs...)"
+              spellCheck={false}
+            />
+          )}
 
           {decoded && !decoded.validFormat && (
             <div className="alert-banner alert-danger" style={{ marginTop: 8 }}>

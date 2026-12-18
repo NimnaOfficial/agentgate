@@ -1951,6 +1951,17 @@ button:disabled {
   text-decoration: underline;
 }
 
+.masked-token-box {
+  padding: 9px 10px;
+  border: 1px dashed rgba(34, 211, 238, 0.35);
+  background: #040509;
+  color: var(--text-dim);
+  font-size: 0.68rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .curl-pre {
   color: #a5f3fc;
 }
