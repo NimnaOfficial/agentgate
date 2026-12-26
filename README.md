@@ -38,6 +38,21 @@
 12. [Contributing, Security & License](#contributing-security--license)
 
 ---
+## Live Demo & Walkthrough
+
+[![Watch the AgentGate Live Architecture Demo (1080p60)](./docs/demo-thumbnail.png)](https://vimeo.com/1258079647)
+
+> **Watch Full 1080p60 Walkthrough on Vimeo:** [AgentGate — Live Zero-Trust Enforcement on Choreo](https://vimeo.com/1258079647)  
+> **Live Production Console:** [agentgatex.vercel.app](https://agentgatex.vercel.app) · **Architecture Deep-Dive:** [Read on Dev.to](PASTE_YOUR_DEVTO_URL_HERE)
+
+**Demo Highlights:**
+* **0:00** — AgentGate HUD & Risk-Tiered Policy Registry
+* **0:40** — Hybrid Architecture, Choreo Cloud IAM Roles & Global CORS Header Exposure
+* **2:52** — Fail-Closed `401 UNAUTHENTICATED` Gate Verification
+* **3:30** — Least-Privilege `viewer` PKCE Login (`200 ALLOWED`, `403 POLICY_DENIED`, `SCOPE: SELF`)
+* **4:55** — `admin` High-Risk Execution (`200 ALLOWED`, `SCOPE: ORGANIZATION`, Redacted cURL)
+* **5:51** — Per-Subject `12x` Burst (`429 RATE_LIMITED`, `X-RateLimit-Remaining: 0`, Active Cloud Gateway)
+* **6:58** — 4-Pipeline CI & Verified 4-Layer Live Production Matrix
 
 ## Executive Overview & Why AgentGate
 
